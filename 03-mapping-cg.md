@@ -1,5 +1,8 @@
 # Mapping / CG Pillar
 
+> [!WARNING]
+> **SUPERSEDED SPECIFICATION**: Per `Mapping Split.docx` (Revision 2, Section 1), all 3D tube visualization (`TubeGeometry`, Three.js extrusion) described in this document is obsolete and has been superseded by a 2D top-down map rendered in a dedicated native Android mobile operator application. See [`docs/superpowers/specs/2026-09-21-person2-mobile-app-design.md`](superpowers/specs/2026-09-21-person2-mobile-app-design.md) for the active specification.
+
 ## What was rejected
 
 - **Full 3D reconstruction / photogrammetry** — the original higher-effort plan, explicitly dropped per the team's request.

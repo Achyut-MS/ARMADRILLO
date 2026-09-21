@@ -22,7 +22,8 @@ Both give the ML pillar a real functional role rather than a bolt-on demo model.
 
 Live 3D tube path map, built from dead-reckoning position data, with hazard markers placed along the path.
 
-This was chosen over two rejected mapping approaches specifically because a flat 2D line map was judged too thin to carry equal weight against the other two pillars, while full 3D reconstruction/photogrammetry was too high-effort for the team's scope. See `03-mapping-cg.md` for the full approach.
+> [!IMPORTANT]
+> **Revision Note (2026-09-21)**: Per team decision in `Mapping Split.docx` (Revision 2), the 3D tube visualization was replaced by a high-performance 2D top-down map rendered in a dedicated native Android mobile operator application. The team's evaluation argument for the Graphics pillar shifts to hardware-accelerated spatial canvas rendering, dynamic matrix/coordinate transforms, real-time spatial clustering, and safety-critical HUD diagnostics. Confirm formal instructor sign-off on this revised weighting before demo day. See [`docs/superpowers/specs/2026-09-21-person2-mobile-app-design.md`](docs/superpowers/specs/2026-09-21-person2-mobile-app-design.md).
 
 ## Why this split works
 

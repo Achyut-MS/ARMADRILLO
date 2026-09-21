@@ -20,9 +20,10 @@ This is the justification the mechanical design has to keep earning at every ste
 | Debris head | Auger/clearing-style nose, ML-recommended and operator-confirmed, never auto-fires |
 | Camera + controller | Live video to a custom operator console; tether recommended over wireless (open decision) |
 | Gas sensing | MQ-4 (methane) + MQ-136 (H2S), calibrated same-day as any demo |
-| Mapping | 3D tube extrusion of the travel path (dead reckoning), not full SLAM or a flat 2D map |
+| Mapping | 2D top-down map on mobile operator application (dead reckoning) — *supersedes older 3D tube concept per Mapping Split Revision 2* |
 
-See `docs/` for the full breakdown of each area.
+> [!IMPORTANT]
+> **Revision Note (2026-09-21)**: Per team decision in `Mapping Split.docx` (Revision 2), the 3D tube visualization in older docs has been superseded by a 2D top-down map rendered in a dedicated mobile operator application. See [`docs/superpowers/specs/2026-09-21-person2-mobile-app-design.md`](docs/superpowers/specs/2026-09-21-person2-mobile-app-design.md) for the active operator application design.
 
 ## Docs index
 
