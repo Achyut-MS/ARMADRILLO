@@ -2,7 +2,7 @@
 
 **Project**: ARMADRILLO (Confined-Space Sewer/Pipe Inspection Crawler)  
 **Document**: Architecture and Technical Specification for Person 2  
-**Date**: 2026-09-21 (Revised)  
+**Date**: 2026-09-21 (Revision 3)  
 **Status**: Approved Design Specification (Pre-Implementation)  
 **Authoritative Reference**: `Mapping Split.docx` (Revision 2), superseding older 3D mapping proposals in `03-mapping-cg.md`.
 
@@ -17,8 +17,8 @@ ARMADRILLO is a remotely operated sewer inspection crawler. The operator interfa
   * Mobile operator application shell, responsive UI layout (portrait stacked & landscape split-console).
   * 2D top-down map renderer with hardware-accelerated Compose Canvas and pure world-to-screen coordinate math.
   * Motion controls (FORWARD, REVERSE, LEFT, RIGHT, STOP), latched Emergency Stop (ESTOP), and stationary Landmark reset (LANDMARK_SET).
-  * Feature-flagged `DEBRIS_ACTUATE` two-step safety control (hidden by default).
-  * App-side transport client abstraction with dual implementations: offline Golden Session replayer (supporting both bare JSON and wrapped JSONL) and live WebSocket client.
+  * Feature-flagged `DEBRIS_ACTUATE` two-step safety control (hidden by default pending owner ratification).
+  * App-side transport client abstraction with dual implementations: offline Golden Session replayer (supporting both bare JSON and wrapped JSONL) and live WebSocket client (proposed v1 transport).
   * Robust monotonic packet parser, schema version validation (`v: 1`), sequence validation, reboot recovery, and direction-tagged JSONL logging.
   * Dual staleness monitoring (link age vs. position age) using the app's monotonic clock (`AppClock`).
   * Generic telemetry grid with stale indicators, dynamic units, and uncalibrated sensor disclaimers.
@@ -28,7 +28,7 @@ ARMADRILLO is a remotely operated sewer inspection crawler. The operator interfa
   * **No 3D / Mesh Rendering**: No Three.js, TubeGeometry, OpenGL meshes, or SLAM.
   * **No Hazard Classification / ML**: The app renders hazard events exactly as received; confidence scoring and ML models belong to the Sensing/ML workstream.
   * **No Motor Drivers / Firmware Execution**: The app emits command packets; execution is handled by Robot Control.
-  * **Live Video Feed (Working Assumption)**: Camera feed is assumed to be handled out-of-band via a separate dedicated tether/RTSP pipeline or secondary monitor. If the team requires video inside this app, an RTSP/MJPEG video surface overlay must be added as a scope expansion (tracked in Section 8).
+  * **Live Video Feed (Working Assumption)**: Camera feed is assumed to be handled out-of-band via a separate dedicated tether/RTSP pipeline or secondary monitor. If the team requires video inside this app, an RTSP/MJPEG video surface overlay must be added as an explicit scope expansion (tracked as an open proposal in Section 8).
 
 ### 1.2 Upstream Project Documentation Notes
 * `Mapping Split.docx` Revision 2 supersedes `03-mapping-cg.md`. All references to 3D tube extrusion in older repo documentation are obsolete.
@@ -58,7 +58,7 @@ val ContractJson = Json {
 }
 
 object FeatureFlags {
-    var ENABLE_DEBRIS_CONTROL: Boolean = false // Hidden until ratified in contract
+    var ENABLE_DEBRIS_CONTROL: Boolean = false // Hidden until ratified in contract by Person 1 & Robot Control
 }
 ```
 
@@ -95,10 +95,10 @@ data class StatePacket(
     val heading_deg: Double,           // [0, 360) CCW from +X
     val distance_m: Double,
     val anchor_id: String? = null,
-    val drift_since_anchor_m: Double? = null, // Advisory uncertainty/distance (TBD)
-    val session_id: String? = null,    // MCU boot UUID for deterministic reboot detection
-    val estop_active: Boolean? = null, // Confirmation of motor cutoff from robot
-    val simulated: Boolean = false     // Session-level simulation indicator
+    val drift_since_anchor_m: Double? = null, // Advisory uncertainty or distance (tracked in Section 8)
+    val session_id: String? = null,    // Proposed to Person 1: MCU boot UUID for deterministic reboot detection
+    val estop_active: Boolean? = null, // Proposed to Robot Control: confirmation of motor cutoff from robot
+    val simulated: Boolean = false     // Proposed to Sensing/ML: session-level simulation indicator
 ) : ContractPacket
 
 @Serializable
@@ -107,10 +107,10 @@ data class EventPacket(
     override val v: Int = 1,
     override val sequence: Long,
     override val timestamp_ms: Long,
-    val event: JsonObject              // Tolerant to future event types; inspected by event["name"]
+    val event: JsonObject              // Tolerant to future event types; inspected safely by event["name"]
 ) : ContractPacket
 
-// Helper to safely extract landmark_applied data without crashing on other event names
+// Helper to safely extract landmark_applied data. If mandatory fields are missing, returns null (counted as malformed)
 data class LandmarkAppliedData(
     val id: String,
     val x_m: Double,
@@ -119,7 +119,8 @@ data class LandmarkAppliedData(
 )
 
 fun EventPacket.asLandmarkApplied(): LandmarkAppliedData? {
-    if (event["name"]?.let { (it as? JsonPrimitive)?.content } != "landmark_applied") return null
+    val name = (event["name"] as? JsonPrimitive)?.content ?: return null
+    if (name != "landmark_applied") return null
     val id = (event["id"] as? JsonPrimitive)?.content ?: return null
     val xm = (event["x_m"] as? JsonPrimitive)?.doubleOrNull ?: return null
     val ym = (event["y_m"] as? JsonPrimitive)?.doubleOrNull ?: return null
@@ -139,7 +140,7 @@ data class HazardPacket(
 @Serializable
 data class HazardData(
     @SerialName("class")
-    val hazardClass: String,           // Opaque string (TBD-4)
+    val hazardClass: String,           // Opaque string (TBD-4 in Section 8)
     val confidence: Double,
     val x_m: Double,
     val y_m: Double,
@@ -152,7 +153,7 @@ data class TelemetryPacket(
     override val v: Int = 1,
     override val sequence: Long,
     override val timestamp_ms: Long,
-    val telemetry: Map<String, JsonElement>, // Arbitrary key-value metrics (TBD-6)
+    val telemetry: Map<String, JsonElement>, // Arbitrary key-value metrics (TBD-6 in Section 8)
     val simulated: Boolean = false
 ) : ContractPacket
 
@@ -198,10 +199,10 @@ fun parseIncomingPacket(raw: String): ParseResult {
 
 ## 3. Transport Layer, Reconnection & Logging
 
-### 3.1 Primary Transport: RFC 6455 WebSocket
-* **Primary Protocol (v1)**: OkHttp WebSocket connecting to `ws://192.168.4.1:8080` (or configured IP).
-* **Fallback Framing (TCP)**: If direct raw TCP is used, framing is strictly newline-delimited (`\n`).
-* **Heartbeat & Ping**: OkHttp `pingInterval(3, TimeUnit.SECONDS)`. *Requirement: ESP32 WebSocket server must answer RFC 6455 ping frames with pong frames.*
+### 3.1 Proposed Primary Transport: RFC 6455 WebSocket
+* **Primary Protocol (Proposed for v1)**: OkHttp WebSocket connecting to `ws://192.168.4.1:8080` (or configured IP).
+* **Ping / Keep-Alive**: Configurable `pingInterval(3, TimeUnit.SECONDS)`. *Pre-requisite: Verify that the ESP32 WebSocket library answers RFC 6455 ping frames with pong frames before enabling.*
+* **Fallback TCP Framing**: If raw TCP is used, framing is strictly newline-delimited (`\n`).
 * **Network Binding**: Uses `ConnectivityManager.requestNetwork` with `NetworkRequest.Builder().addTransportType(TRANSPORT_WIFI).build()` and calls `connectivityManager.bindProcessToNetwork(network)`. OkHttpClient is built using `network.socketFactory`.
 * **Cleartext Config**: `network_security_config.xml` explicitly permits cleartext for domain `192.168.4.1`.
 
@@ -211,9 +212,14 @@ Supports both recording formats transparently:
 2. **Wrapped JSONL**: Recorded field logs `{"dir":"rx","t_app_ms":1720000000100,"raw":"..."}`. Paced using `t_app_ms` deltas.
 * In step-by-step or paused mode, the replayer signals `StalenessTracker` to pause elapsed time checks, preventing false stale triggers.
 
-### 3.3 Robust Sequence Validation & Deterministic Reboot Detection
+### 3.3 Sequence Validation, Baseline Reset & Reboot Recovery
+To prevent breaking continuous paths during plain Wi-Fi drops, the reconnection logic cleanly separates validator baselining from map session resets:
+
 ```kotlin
-class SequenceValidator(private val onSessionReset: (reason: String) -> Unit) {
+class SequenceValidator(
+    private val onSessionReset: (reason: String) -> Unit,
+    private val onSuspectedReset: (warning: String) -> Unit
+) {
     var lastSeenSequence: Long? = null
         private set
     var currentSessionId: String? = null
@@ -222,24 +228,42 @@ class SequenceValidator(private val onSessionReset: (reason: String) -> Unit) {
         private set
     var cumulativeDuplicateCount: Long = 0
         private set
+    private var lastReportedDistance: Double? = null
 
+    /**
+     * Rule 1: Validator baseline after reconnect.
+     * Prevents wrongly dropping packets after a temporary network drop,
+     * WITHOUT splitting the path or resetting the session.
+     */
     fun onReconnect() {
-        // If session_id is not supported upstream, treat first packet post-reconnect as baseline
         if (currentSessionId == null) {
             lastSeenSequence = null
         }
     }
 
+    /**
+     * Validates incoming packet and determines session continuity.
+     */
     fun validate(packet: ContractPacket): Boolean {
-        // 1. Authoritative reboot detection via session_id
+        // 1. Authoritative reboot detection via proposed session_id
         if (packet is StatePacket && packet.session_id != null) {
             if (currentSessionId != null && packet.session_id != currentSessionId) {
                 currentSessionId = packet.session_id
                 lastSeenSequence = packet.sequence
+                lastReportedDistance = packet.distance_m
                 onSessionReset("Robot rebooted (session_id changed)")
                 return true
             }
             currentSessionId = packet.session_id
+        }
+
+        // 2. Fallback heuristic when session_id is absent: sharp distance drop or origin jump
+        if (packet is StatePacket && currentSessionId == null) {
+            val prevDist = lastReportedDistance
+            if (prevDist != null && prevDist > 5.0 && packet.distance_m < 0.5) {
+                onSuspectedReset("Possible robot restart detected (distance reset from ${prevDist}m to ${packet.distance_m}m)")
+            }
+            lastReportedDistance = packet.distance_m
         }
 
         val last = lastSeenSequence
@@ -258,9 +282,9 @@ class SequenceValidator(private val onSessionReset: (reason: String) -> Unit) {
                 cumulativeDuplicateCount++
                 false // Drop duplicate
             }
-            else -> { // packet.sequence < last
+            else -> { // packet.sequence < last on established connection
                 lastSeenSequence = packet.sequence
-                onSessionReset("Sequence rolled back ($last -> ${packet.sequence})")
+                onSessionReset("Sequence rolled back on link ($last -> ${packet.sequence})")
                 true
             }
         }
@@ -272,16 +296,16 @@ class SequenceValidator(private val onSessionReset: (reason: String) -> Unit) {
 
 ## 4. Command Pipeline, Timing Strategies & Safety
 
-### 4.1 Invariants & Firmware Requirements
+### 4.1 Invariants & Proposed Firmware Requirements
 * **Polymorphic Serialization**: Outgoing commands always encoded via `ContractJson.encodeToString<ContractPacket>(cmd)`.
-* **Mandatory Firmware Watchdog**: *Robot firmware must halt all motor actuation if no valid motion command arrives within ~300 ms while moving.*
+* **Proposed Firmware Watchdog**: *Robot firmware must halt all motor actuation if no valid motion command arrives within a configurable timeout (300 to 500 ms) while moving.*
 * **Sequence-Agnostic E-Stop**: *Robot firmware must never gate STOP or ESTOP commands on sequence monotonicity.* Commands are accepted even after an app restart resets the outgoing sequence to 0.
 
 ### 4.2 Resilient Keep-Alive Driving Loop
 * **Cadence**: Emits active motion command every 50ms (`20 Hz`).
 * **Queue Congestion Filtering**:
   * If `ws.queueSize() > 0`, the current frame is dropped (skipped without buffering).
-  * If queue congestion persists continuously for $> 200\text{ ms}$ (4 consecutive dropped frames), the loop halts, motion stops, and the UI displays `"Connection throttled — motion halted"`.
+  * If queue congestion persists continuously for $> 200\text{ ms}$ (4 consecutive dropped frames), the loop halts, motion stops, and the UI displays `"Motion command dropped (link congested)"`.
 * **Touch & Lifecycle Safety**:
   * Halts immediately on pointer-cancel, finger drag outside button bounds, multi-touch (last press wins), window focus loss, or Activity lifecycle events (`ON_PAUSE`, `ON_STOP`).
   * On clean button release: Emits a rapid burst of 3 `STOP` commands.
@@ -297,6 +321,7 @@ class SequenceValidator(private val onSessionReset: (reason: String) -> Unit) {
 * On press: Emits `LANDMARK_SET`, transitions button to `PENDING` with spinner, starts 3.0s timer. Subsequent taps debounced.
 * **Normal Resolution**: When `landmark_applied` event arrives within 3.0s, pin is plotted and button confirms green.
 * **Late Resolution**: If `landmark_applied` arrives *after* the 3.0s timeout, the app still plots the landmark pin and clears the unconfirmed warning. The UI notes that manual retries may cause duplicate landmarks.
+* **Missing Fields**: If an incoming `landmark_applied` event lacks `id`, `x_m`, or `y_m`, it is counted as a malformed event, an error is incremented, and no pin is plotted.
 
 ### 4.5 Safety-Critical Debris Head Confirmation (`DEBRIS_ACTUATE`)
 * Hidden behind `FeatureFlags.ENABLE_DEBRIS_CONTROL` until ratified.
@@ -353,7 +378,7 @@ data class ViewportState(
 4. **Clustered Hazards**: Hazards of same class within 0.5m merged into a single badge. `[SIM]` tag shown on simulated events; unknown classes render `"UNKNOWN: <class>"`.
 5. **Off-Screen Edge Pointers**: Arrows point toward off-screen robot and hazards when Follow mode is OFF.
 6. **Robot Marker & Staleness**: Arrow/crawler icon rotated via `normalizedScreenHeadingDeg`. If `positionAgeMs > 1500ms`, fades to 40% grayscale with dashed heading and `"POSITION STALE (${age}s)"`.
-7. **Non-Modal Hazard Inspection Panel**: Tapping a hazard marker slides out an embedded HUD panel inside the map area. *Never opens a ModalBottomSheet and never obscures the fixed bottom control bar.*
+7. **Non-Modal Hazard Inspection Panel**: Tapping a hazard marker slides out an embedded HUD panel inside the map area. *Never opens a modal dialog or modal bottom sheet and never obscures the fixed bottom control bar.*
 
 ---
 
@@ -362,12 +387,13 @@ data class ViewportState(
 ### 6.1 Adaptive Layout Architecture
 * `FLAG_KEEP_SCREEN_ON` enabled. Orientation locked during active driving run.
 * **Landscape**: Map on left (60%); Controls, Telemetry, and Hazard Alerts on right (40%).
-* **Portrait**: Map on top (45%); scrollable Telemetry & Alerts in middle; Driving D-pad and ESTOP pinned permanently in a fixed bottom bar. Zero modal dialog windows during operation.
+* **Portrait**: Map on top (45%); scrollable Telemetry & Alerts in middle; Driving D-pad and ESTOP pinned permanently in a fixed bottom bar.
+* **Zero Modal Windows**: All dialogs, sheets, and popups are strictly prohibited during operation to ensure driving controls and ESTOP are never obscured.
 
 ### 6.2 Telemetry Panel, Gas Sensor Honesty & Simulation Banner
 * **Uncalibrated Readings Disclaimer**: Gas sensors explicitly labeled: `"Methane (MQ-4): ~120 ppm (uncalibrated)"`.
 * **Telemetry Staleness**: If telemetry packets stop arriving for $> 1500\text{ ms}$, values fade to gray with an age counter.
-* **Simulation Banner**: If `simulated == true` is detected on any state, hazard, or telemetry packet, a sticky high-visibility yellow header displays `"SIMULATION ACTIVE — SYNTHETIC SENSOR DATA"`. Clears automatically if no simulated packets arrive for 10 seconds.
+* **Simulation Banner**: If `simulated == true` is detected on any state, hazard, or telemetry packet (live or replayed), a sticky high-visibility yellow header displays `"SIMULATION ACTIVE — SYNTHETIC SENSOR DATA"`. Clears automatically if no simulated packets arrive for 10 seconds. Replaying the H2S demo triggers this banner so offline review can never be mistaken for real gas.
 
 ### 6.3 Diagnostic Bar & Command Disparity
 * **Link Status**: `Connected`, `Connecting`, `Reconnecting`, `Disconnected`.
@@ -388,23 +414,29 @@ data class ViewportState(
 5. **Golden Session 5 (Landmark Reset)**: Path drift followed by `landmark_applied`. Verified: dashed correction bridge, landmark marker plotted, uncertainty radius reset.
 
 ### 7.2 Edge-Case Fixtures & Failure Mode Tests
-1. **Mid-Run Reboot**: Feed sequence $50 \to 50 \to 49 \to 51$. Assert: duplicate 50 dropped (rejected $+1$), 49 accepted as session reset, new segment started, 51 accepted.
+1. **Three Reconnection & Reboot Fixtures**:
+   * **Fixture A (Reconnect without reboot)**: Feed $S=50 \to \text{disconnect} \to S=51$. Assert: validator accepts 51 as fresh baseline, path remains continuous in single segment, no restart banner shown.
+   * **Fixture B (Reboot with `session_id`)**: Feed $S=50 (\text{session A}) \to S=1 (\text{session B})$. Assert: validator resets, starts `PathSegment(2)`, cumulative rejected count retained, `"Robot restarted"` banner displayed.
+   * **Fixture C (Reboot without `session_id` - fallback)**: Feed $S=50 (\text{dist } 12\text{m}) \to \text{reconnect} \to S=60 (\text{dist } 0.1\text{m})$. Assert: validator accepts sequence, triggers suspected reset warning banner without splitting path.
 2. **Bare JSON & Wrapped JSONL Replay**: Assert replayer parses both Person 1 bare packets and app wrapped lines.
 3. **Safe Malformed Ingestion**: Ingest bare number `123`, array `[]`, and malformed string. Assert: `ParseResult.MalformedJson`, no unhandled exceptions.
-4. **Protocol Mismatch**: Ingest `v: 2` packet. Assert: `ParseResult.ProtocolMismatch`, UI warning shown, no crash.
-5. **Virtual-Time ESTOP Burst**: Ingest ESTOP in `runTest`. Assert 30–31 packets emitted at 20 Hz over 1.5s; controls transition to `LATCHED_ESTOP`.
-6. **Heading & Geometry Invariants**: Assert `screenToWorld(worldToScreen(p)) == p`. Assert heading normalization across $0^\circ, 45^\circ, 90^\circ, 180^\circ, 270^\circ, 359.9^\circ$.
-7. **Compose UI Tests**: Verify touch pointer-cancel stops motion, lifecycle pause stops motion, and ESTOP remains unobstructed by all HUD alerts.
+4. **Malformed Landmark Event**: Ingest `EventPacket` with `landmark_applied` missing `x_m`. Assert: `asLandmarkApplied()` returns null, rejected counter increments, pin not plotted.
+5. **Protocol Mismatch**: Ingest `v: 2` packet. Assert: `ParseResult.ProtocolMismatch`, UI warning shown, no crash.
+6. **Virtual-Time ESTOP Burst**: Ingest ESTOP in `runTest`. Assert 30–31 packets emitted at 20 Hz over 1.5s; controls transition to `LATCHED_ESTOP`.
+7. **Heading & Geometry Invariants**: Assert `screenToWorld(worldToScreen(p)) == p`. Assert heading normalization across $0^\circ, 45^\circ, 90^\circ, 180^\circ, 270^\circ, 359.9^\circ$.
+8. **Compose UI Tests**: Verify touch pointer-cancel stops motion, lifecycle pause stops motion, and ESTOP remains unobstructed by all HUD alerts.
 
 ---
 
 ## 8. Open Questions & Interface Proposals for Person 1 / Robot Control
 
-1. **Mandatory Firmware Watchdog**: Formally submit the requirement that robot firmware must cut motor actuation if no motion command arrives within ~300 ms while moving.
-2. **`session_id` in `StatePacket`**: Request a random UUID or hex string generated on robot MCU boot for deterministic reboot detection across network reconnects.
-3. **`estop_active` / `mode` in `StatePacket`**: Request a boolean confirming motor power cutoff to upgrade UI from `"E-STOP SENT"` to `"E-STOP CONFIRMED"`.
-4. **Semantics of `drift_since_anchor_m`**: Clarify whether this represents an estimated position uncertainty radius or cumulative distance traveled since the last anchor.
-5. **Semantics of Command `timestamp_ms`**: Clarify if firmware inspects command timestamp for latency checks or ignores it.
-6. **`simulated` flag on Telemetry stream**: Request that synthetic sensor test data be flagged as simulated in `TelemetryPacket`.
-7. **`DEBRIS_ACTUATE` command**: Formally ratify `DEBRIS_ACTUATE` in Section 6.5 of the contract before Milestone M4.
-8. **Video Feed Clarification**: Confirm whether video transmission is handled over a separate dedicated tether/RTSP pipeline or if the mobile app must integrate an in-app RTSP/MJPEG video player.
+The following items are submitted to Person 1, Robot Control, and Sensing/ML for team evaluation and formal owner ratification:
+
+1. **Proposed Firmware Watchdog (Robot Control)**: Submit requirement that robot firmware must cut motor actuation if no motion command arrives within 300 to 500 ms while moving.
+2. **Proposed `session_id` in `StatePacket` (Person 1)**: Request random UUID or hex string generated on robot MCU boot for deterministic reboot detection across network reconnects.
+3. **Proposed `estop_active` / `mode` in `StatePacket` (Robot Control)**: Request boolean confirming motor power cutoff to upgrade UI from `"E-STOP SENT"` to `"E-STOP CONFIRMED"`.
+4. **Clarification on `drift_since_anchor_m` (Person 1 - TBD-3)**: Request clarification whether this value represents an estimated position uncertainty radius or cumulative distance traveled since the last anchor.
+5. **Clarification on Command `timestamp_ms` (Robot Control)**: Request clarification if firmware inspects command timestamp for latency checks or ignores it.
+6. **Proposed `simulated` Flag on Telemetry (Sensing/ML)**: Request that synthetic sensor test data be flagged as simulated in `TelemetryPacket`.
+7. **Proposed `DEBRIS_ACTUATE` Command (Team Milestone M4)**: Submit two-step command specification for ratification before ML debris-head integration.
+8. **Live Video Stream Architecture (Team Milestone M1)**: Request team confirmation whether camera video is routed via a separate dedicated tether/RTSP pipeline or if Person 2 must integrate an in-app RTSP/MJPEG video player.
