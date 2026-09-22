@@ -1,0 +1,72 @@
+[
+  {
+    "v": 1,
+    "type": "state",
+    "sequence": 0,
+    "timestamp_ms": 1720000000000,
+    "position": {
+      "x_m": 0.0,
+      "y_m": 0.0
+    },
+    "heading_deg": 0.0,
+    "distance_m": 0.0,
+    "anchor_id": null,
+    "drift_since_anchor_m": 0.0
+  },
+  {
+    "v": 1,
+    "type": "state",
+    "sequence": 1,
+    "timestamp_ms": 1720000000100,
+    "position": {
+      "x_m": 0.1,
+      "y_m": 0.0
+    },
+    "heading_deg": 0.0,
+    "distance_m": 0.1,
+    "anchor_id": null,
+    "drift_since_anchor_m": 0.0
+  },
+  {
+    "v": 1,
+    "type": "state",
+    "sequence": 2,
+    "timestamp_ms": 1720000000200,
+    "position": {
+      "x_m": 0.17212489168102785,
+      "y_m": 0.07212489168102786
+    },
+    "heading_deg": 45.0,
+    "distance_m": 0.202,
+    "anchor_id": null,
+    "drift_since_anchor_m": 0.0020000000000000018
+  },
+  {
+    "v": 1,
+    "type": "state",
+    "sequence": 3,
+    "timestamp_ms": 1720000000300,
+    "position": {
+      "x_m": 0.2442497833620557,
+      "y_m": -1.3877787807814457e-17
+    },
+    "heading_deg": 315.0,
+    "distance_m": 0.30400000000000005,
+    "anchor_id": null,
+    "drift_since_anchor_m": 0.0040000000000000036
+  },
+  {
+    "v": 1,
+    "type": "state",
+    "sequence": 4,
+    "timestamp_ms": 1720000000400,
+    "position": {
+      "x_m": 0.31496046148071044,
+      "y_m": -0.07071067811865478
+    },
+    "heading_deg": 315.0,
+    "distance_m": 0.404,
+    "anchor_id": null,
+    "drift_since_anchor_m": 0.0040000000000000036
+  }
+]
