@@ -104,11 +104,18 @@ class FakeRobotServer:
                 print(f"[FakeRobot] Command receive exception: {e}")
                 break
 
+    VALID_CONTRACT_COMMANDS = {"FORWARD", "REVERSE", "LEFT", "RIGHT", "STOP", "ESTOP", "LANDMARK_SET"}
+
     def _handle_command(self, client_sock, raw_line: str):
         try:
             cmd_json = json.loads(raw_line)
             cmd_type = cmd_json.get("command")
             seq = cmd_json.get("sequence")
+
+            if cmd_type not in self.VALID_CONTRACT_COMMANDS:
+                print(f"[FakeRobot REJECT] Unknown command '{cmd_type}' (seq={seq}) REJECTED! Valid contract commands: {sorted(list(self.VALID_CONTRACT_COMMANDS))}")
+                return
+
             print(f"[FakeRobot RX] Received Command: {cmd_type} (seq={seq})")
 
             with self.lock:
@@ -135,6 +142,8 @@ class FakeRobotServer:
                     },
                 }
                 self._send_packet(client_sock, applied_event)
+            elif cmd_type in ("FORWARD", "REVERSE", "LEFT", "RIGHT", "STOP"):
+                print(f"[FakeRobot MOTION] Executing drive action: {cmd_type}")
 
         except Exception as e:
             print(f"[FakeRobot] Error parsing incoming command: {e}")
