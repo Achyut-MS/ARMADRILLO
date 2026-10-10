@@ -45,7 +45,7 @@ android/
 - [x] Phase 1: scaffold+contract
 - [x] Phase 2: parsing/validation
 - [x] Phase 3: transport+replay+log
-- [ ] Phase 4: map viewport math
+- [x] Phase 4: map viewport math
 - [ ] Phase 5: map rendering
 - [ ] Phase 6: controls+commands
 - [ ] Phase 7: connection/stale/failsafe
