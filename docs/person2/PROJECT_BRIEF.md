@@ -47,7 +47,7 @@ android/
 - [x] Phase 3: transport+replay+log
 - [x] Phase 4: map viewport math
 - [x] Phase 5: map rendering
-- [ ] Phase 6: controls+commands
+- [x] Phase 6: controls+commands
 - [ ] Phase 7: connection/stale/failsafe
 - [ ] Phase 8: console UI+hazard/telemetry/video seam
 - [ ] Phase 9: fake robot + end-to-end + hardware handoff
