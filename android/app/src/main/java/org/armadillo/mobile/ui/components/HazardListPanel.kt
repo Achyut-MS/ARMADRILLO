@@ -105,10 +105,12 @@ fun HazardListPanel(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Column {
+                                        val isSim = hazard.simulated == true
+                                        val simPrefix = if (isSim) "[SIMULATED] " else ""
                                         Text(
-                                            text = hazard.hazardClass,
+                                            text = "$simPrefix${hazard.hazardClass}",
                                             style = MaterialTheme.typography.bodyMedium.copy(
-                                                color = TextPrimary,
+                                                color = if (isSim) StatusAmber else TextPrimary,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 11.sp,
                                                 fontFamily = FontFamily.Monospace

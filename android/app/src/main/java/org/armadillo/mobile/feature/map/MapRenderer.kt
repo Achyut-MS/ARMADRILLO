@@ -18,7 +18,9 @@ object MapRenderer {
         "root",
         "joint_displacement",
         "water_ingress",
-        "obstruction"
+        "obstruction",
+        "methane",
+        "h2s"
     )
 
     /**

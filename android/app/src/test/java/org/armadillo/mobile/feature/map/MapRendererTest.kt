@@ -283,4 +283,29 @@ class MapRendererTest {
             assertEquals(expectedScreen.y, actualScreen.y, 0.5f, "Rendered Y mismatch for $fileName")
         }
     }
+
+    @Test
+    fun testMethaneAndSimulatedH2SHazardsRenderSimulatedTag() {
+        val viewport = ViewportState(canvasWidthPx = 1000f, canvasHeightPx = 800f)
+        val appState = AppState(
+            hazards = listOf(
+                HazardData(hazardClass = "methane", confidence = 0.88, x_m = 1.0, y_m = 0.0, simulated = false),
+                HazardData(hazardClass = "H2S", confidence = 0.95, x_m = 2.0, y_m = 0.5, simulated = true)
+            )
+        )
+
+        val model = MapRenderer.generateRenderModel(appState, viewport)
+        assertEquals(2, model.hazardMarkers.size)
+
+        val methaneMarker = model.hazardMarkers.first { it.hazardClass == "methane" }
+        assertTrue(methaneMarker.isKnownClass)
+        assertFalse(methaneMarker.isSimulated)
+        assertEquals("METHANE (88%)", methaneMarker.labelText)
+
+        val h2sMarker = model.hazardMarkers.first { it.hazardClass == "H2S" }
+        assertTrue(h2sMarker.isKnownClass)
+        assertTrue(h2sMarker.isSimulated)
+        assertTrue(h2sMarker.labelText.startsWith("[SIMULATED]"), "Label must show [SIMULATED] tag")
+        assertEquals("[SIMULATED] H2S (95%)", h2sMarker.labelText)
+    }
 }

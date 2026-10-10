@@ -231,6 +231,40 @@ class FakeRobotServer:
                 }
                 self._send_packet(client_sock, telemetry_pkt)
 
+            # Emit methane hazard
+            if seq == 6:
+                methane_pkt = {
+                    "v": 1,
+                    "type": "hazard",
+                    "sequence": seq + 2000,
+                    "timestamp_ms": now_ms,
+                    "hazard": {
+                        "class": "methane",
+                        "confidence": 0.88,
+                        "x_m": seq * 0.05,
+                        "y_m": 0.0,
+                        "simulated": False,
+                    },
+                }
+                self._send_packet(client_sock, methane_pkt)
+
+            # Emit H2S hazard with simulated: true
+            if seq == 12:
+                h2s_pkt = {
+                    "v": 1,
+                    "type": "hazard",
+                    "sequence": seq + 2001,
+                    "timestamp_ms": now_ms,
+                    "hazard": {
+                        "class": "H2S",
+                        "confidence": 0.95,
+                        "x_m": seq * 0.05,
+                        "y_m": 0.05,
+                        "simulated": True,
+                    },
+                }
+                self._send_packet(client_sock, h2s_pkt)
+
             seq += 1
             time.sleep(0.2)
 
