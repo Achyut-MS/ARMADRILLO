@@ -189,6 +189,22 @@ class ConsoleViewModel(
         connectionStateMachine.onSessionReset()
     }
 
+    fun updateVideoSource(newVideoSource: VideoSource) {
+        _uiState.update { it.copy(videoSource = newVideoSource) }
+    }
+
+    fun updateSettings(newSettings: SettingsState) {
+        connectionStateMachine.staleTimeoutMs = newSettings.staleTimeoutMs
+
+        when (newSettings.activeMotionStrategyName) {
+            "RepeatedKeepAlive" -> commandDispatcher.motionStrategy = RepeatedKeepAlive(newSettings.repeatIntervalMs)
+            "TimedPulse" -> commandDispatcher.motionStrategy = TimedPulse(newSettings.repeatIntervalMs)
+            "LatchedUntilStop" -> commandDispatcher.motionStrategy = LatchedUntilStop()
+        }
+
+        _uiState.update { it.copy(settings = newSettings) }
+    }
+
     fun updateSettings(
         staleTimeoutMs: Long? = null,
         motionStrategyName: String? = null,
@@ -211,11 +227,10 @@ class ConsoleViewModel(
             }
 
             current.copy(
-                settings = SettingsState(
+                settings = curSettings.copy(
                     staleTimeoutMs = newStale,
                     activeMotionStrategyName = newStrategyName,
-                    repeatIntervalMs = newRepeat,
-                    transportTypeName = curSettings.transportTypeName
+                    repeatIntervalMs = newRepeat
                 )
             )
         }

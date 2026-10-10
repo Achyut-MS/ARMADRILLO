@@ -68,8 +68,9 @@ data class SettingsState(
     val repeatIntervalMs: Long = 100L,
     val transportTypeName: String = "ReplayTransportClient",
     val transportMode: TransportMode = TransportMode.REPLAY,
-    val tcpHost: String = "10.0.2.2",
-    val tcpPort: Int = 8080
+    val tcpHost: String = "127.0.0.1",
+    val tcpPort: Int = 8080,
+    val videoUrl: String = "http://127.0.0.1:8081/stream"
 )
 
 data class ConsoleUiState(

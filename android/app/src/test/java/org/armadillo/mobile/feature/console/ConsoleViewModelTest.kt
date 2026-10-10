@@ -184,4 +184,47 @@ class ConsoleViewModelTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun testSettingsStateWithHostPortAndVideoUrl() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(testDispatcher)
+
+        val client = ReplayTransportClient(emptyList(), scope = scope)
+        val repo = SessionRepository(client, scope = scope)
+        val connMachine = ConnectionStateMachine(client, repo, enableTicker = false, scope = scope)
+        val dispatcher = CommandDispatcher(client, scope = scope)
+
+        val viewModel = ConsoleViewModel(
+            sessionRepository = repo,
+            connectionStateMachine = connMachine,
+            commandDispatcher = dispatcher,
+            scope = scope
+        )
+
+        try {
+            val customSettings = SettingsState(
+                tcpHost = "192.168.4.1",
+                tcpPort = 9000,
+                videoUrl = "http://192.168.4.1:8081/stream",
+                staleTimeoutMs = 2500L,
+                transportMode = TransportMode.STREAM_TCP,
+                transportTypeName = "StreamTransportClient"
+            )
+
+            viewModel.updateSettings(customSettings)
+
+            val state = viewModel.uiState.value.settings
+            assertEquals("192.168.4.1", state.tcpHost)
+            assertEquals(9000, state.tcpPort)
+            assertEquals("http://192.168.4.1:8081/stream", state.videoUrl)
+            assertEquals(2500L, state.staleTimeoutMs)
+            assertEquals(TransportMode.STREAM_TCP, state.transportMode)
+            assertEquals("StreamTransportClient", state.transportTypeName)
+        } finally {
+            connMachine.stop()
+            client.disconnect()
+            scope.cancel()
+        }
+    }
 }

@@ -15,13 +15,16 @@ import kotlinx.coroutines.launch
 import org.armadillo.mobile.core.connection.ConnectionStateMachine
 import org.armadillo.mobile.core.control.CommandDispatcher
 import org.armadillo.mobile.core.control.CommandEmitter
+import org.armadillo.mobile.core.control.LatchedUntilStop
 import org.armadillo.mobile.core.control.ManualEntryLandmarkSource
 import org.armadillo.mobile.core.control.RepeatedKeepAlive
+import org.armadillo.mobile.core.control.TimedPulse
 import org.armadillo.mobile.core.model.CommandType
 import org.armadillo.mobile.core.network.NetworkBinder
 import org.armadillo.mobile.core.packet.PacketParser
 import org.armadillo.mobile.core.packet.SequenceGate
 import org.armadillo.mobile.core.session.SessionRepository
+import org.armadillo.mobile.core.session.SettingsPreferences
 import org.armadillo.mobile.core.transport.FaultSimulationConfig
 import org.armadillo.mobile.core.transport.ReplayTransportClient
 import org.armadillo.mobile.core.transport.StreamTransportClient
@@ -29,6 +32,7 @@ import org.armadillo.mobile.core.transport.TransportClient
 import org.armadillo.mobile.feature.console.ConsoleViewModel
 import org.armadillo.mobile.feature.console.SettingsState
 import org.armadillo.mobile.feature.console.TransportMode
+import org.armadillo.mobile.feature.seams.MjpegVideoSource
 import org.armadillo.mobile.service.RobotConnectionService
 import org.armadillo.mobile.ui.components.DriveDirection
 import org.armadillo.mobile.ui.screens.ConsoleScreen
@@ -41,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var commandDispatcher: CommandDispatcher
     private lateinit var viewModel: ConsoleViewModel
     private lateinit var networkBinder: NetworkBinder
+    private lateinit var settingsPreferences: SettingsPreferences
 
     private var currentTransport: TransportClient? = null
     private var replayClient: ReplayTransportClient? = null
@@ -52,6 +57,8 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         networkBinder = NetworkBinder(this)
+        settingsPreferences = SettingsPreferences(this)
+        val initialSettings = settingsPreferences.loadSettings()
 
         // Initialize with bundled golden session
         val jsonContent = loadAssetString("golden_sessions/straight_line.json")
@@ -218,11 +225,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applySettings(settings: SettingsState) {
-        viewModel.updateSettings(
-            staleTimeoutMs = settings.staleTimeoutMs,
-            motionStrategyName = settings.activeMotionStrategyName,
-            repeatIntervalMs = settings.repeatIntervalMs
-        )
+        settingsPreferences.saveSettings(settings)
+        viewModel.updateSettings(settings)
 
         if (settings.transportMode == TransportMode.STREAM_TCP) {
             networkBinder.bindToWifiHotspot()
@@ -239,6 +243,12 @@ class MainActivity : ComponentActivity() {
                 )
                 currentTransport = streamClient
 
+                val videoSource = MjpegVideoSource(
+                    streamUri = settings.videoUrl,
+                    scope = lifecycleScope
+                )
+                videoSource.start()
+
                 sessionRepository = SessionRepository(
                     transportClient = streamClient,
                     scope = lifecycleScope
@@ -246,19 +256,27 @@ class MainActivity : ComponentActivity() {
                 connectionStateMachine = ConnectionStateMachine(
                     transportClient = streamClient,
                     sessionRepository = sessionRepository,
+                    staleTimeoutMs = settings.staleTimeoutMs,
                     scope = lifecycleScope
                 )
                 commandDispatcher = CommandDispatcher(
                     transportClient = streamClient,
                     emitter = CommandEmitter(streamClient),
+                    motionStrategy = when (settings.activeMotionStrategyName) {
+                        "TimedPulse" -> TimedPulse(settings.repeatIntervalMs)
+                        "LatchedUntilStop" -> LatchedUntilStop()
+                        else -> RepeatedKeepAlive(settings.repeatIntervalMs)
+                    },
                     scope = lifecycleScope
                 )
                 viewModel = ConsoleViewModel(
                     sessionRepository = sessionRepository,
                     connectionStateMachine = connectionStateMachine,
                     commandDispatcher = commandDispatcher,
+                    videoSource = videoSource,
                     scope = lifecycleScope
                 )
+                viewModel.updateSettings(settings)
 
                 streamClient.connect()
             }

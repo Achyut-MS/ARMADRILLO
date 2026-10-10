@@ -55,6 +55,7 @@ fun SettingsScreen(
 ) {
     var host by remember(settings.tcpHost) { mutableStateOf(settings.tcpHost) }
     var portText by remember(settings.tcpPort) { mutableStateOf(settings.tcpPort.toString()) }
+    var videoUrl by remember(settings.videoUrl) { mutableStateOf(settings.videoUrl) }
     var transportMode by remember(settings.transportMode) { mutableStateOf(settings.transportMode) }
     var staleTimeoutMs by remember(settings.staleTimeoutMs) { mutableStateOf(settings.staleTimeoutMs) }
     var motionStrategy by remember(settings.motionStrategy) { mutableStateOf(settings.motionStrategy) }
@@ -81,7 +82,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 1. Transport Mode
+        // 1. Transport Mode & Robot Connection
         Surface(
             color = DarkCard,
             shape = RoundedCornerShape(12.dp),
@@ -126,34 +127,56 @@ fun SettingsScreen(
                     )
                 }
 
-                if (transportMode == TransportMode.STREAM_TCP) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = host,
-                        onValueChange = { host = it },
-                        label = { Text("Host IP / Address") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AccentCyan,
-                            unfocusedBorderColor = DarkBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("input_host")
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = portText,
-                        onValueChange = { portText = it },
-                        label = { Text("TCP Port") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AccentCyan,
-                            unfocusedBorderColor = DarkBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("input_port")
-                    )
-                }
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { newHost ->
+                        val oldDefault = "http://$host:8081/stream"
+                        host = newHost
+                        if (videoUrl == oldDefault || videoUrl.isEmpty()) {
+                            videoUrl = "http://$newHost:8081/stream"
+                        }
+                    },
+                    label = { Text("Robot Host IP / Address") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentCyan,
+                        unfocusedBorderColor = DarkBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("input_host")
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                OutlinedTextField(
+                    value = portText,
+                    onValueChange = { portText = it },
+                    label = { Text("Robot TCP Port") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentCyan,
+                        unfocusedBorderColor = DarkBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("input_port")
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                OutlinedTextField(
+                    value = videoUrl,
+                    onValueChange = { videoUrl = it },
+                    label = { Text("MJPEG Video Stream URL (HTTP)") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentCyan,
+                        unfocusedBorderColor = DarkBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("input_video_url")
+                )
             }
         }
 
@@ -268,6 +291,7 @@ fun SettingsScreen(
                         transportTypeName = if (transportMode == TransportMode.STREAM_TCP) "StreamTransportClient" else "ReplayTransportClient",
                         tcpHost = host,
                         tcpPort = parsedPort,
+                        videoUrl = videoUrl,
                         staleTimeoutMs = staleTimeoutMs,
                         motionStrategy = motionStrategy,
                         activeMotionStrategyName = strategyName,
