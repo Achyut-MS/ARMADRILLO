@@ -39,12 +39,14 @@ class ConsoleViewModel(
                 val connState = connectionStateMachine.connectionState.value
                 val isStale = connState == ConnectionState.STALE
                 val ageSec = connectionStateMachine.ageOfLastFixMs / 1000.0
+                val staleTimeoutSec = connectionStateMachine.staleTimeoutMs / 1000.0
 
                 val mapModel = MapRenderer.generateRenderModel(
                     appState = appState,
                     viewport = mapGestureController.viewport,
                     isStale = isStale,
-                    positionAgeSec = ageSec
+                    positionAgeSec = ageSec,
+                    staleTimeoutSec = staleTimeoutSec
                 )
 
                 val telemetryState = TelemetryPanelState.fromMap(

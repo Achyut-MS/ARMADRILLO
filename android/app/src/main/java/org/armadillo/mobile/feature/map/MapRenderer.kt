@@ -28,7 +28,8 @@ object MapRenderer {
         appState: AppState,
         viewport: ViewportState,
         isStale: Boolean = false,
-        positionAgeSec: Double = 0.0
+        positionAgeSec: Double = 0.0,
+        staleTimeoutSec: Double = 1.5
     ): MapRenderModel {
         val w = viewport.canvasWidthPx
         val h = viewport.canvasHeightPx
@@ -95,7 +96,7 @@ object MapRenderer {
             val screenHeading = viewport.normalizedScreenHeadingDeg(latest.heading_deg)
             val vertices = computeRobotPolygonVertices(robotScreenPos, screenHeading, 16f)
 
-            val effectiveStale = isStale || positionAgeSec > 1.5
+            val effectiveStale = isStale || (staleTimeoutSec > 0.0 && positionAgeSec > staleTimeoutSec)
             val staleLabel = if (effectiveStale) {
                 String.format(Locale.US, "POSITION STALE (%.1fs)", max(0.0, positionAgeSec))
             } else {

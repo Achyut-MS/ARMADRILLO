@@ -136,7 +136,7 @@ class MapRendererTest {
             )
         )
 
-        // Render with position age = 3.2s (> 1.5s threshold)
+        // Render with position age = 3.2s (> 1.5s default threshold)
         val model = MapRenderer.generateRenderModel(state, viewport, isStale = false, positionAgeSec = 3.2)
         assertNotNull(model.robotMarker)
         assertTrue(model.robotMarker!!.isStale)
@@ -144,6 +144,42 @@ class MapRendererTest {
         assertEquals(StrokeStyle.DASHED, model.robotMarker!!.style)
         assertNotNull(model.robotMarker!!.staleLabel)
         assertTrue(model.robotMarker!!.staleLabel!!.contains("POSITION STALE (3.2s)"))
+    }
+
+    @Test
+    fun testConfigurableStaleThreshold() {
+        val viewport = ViewportState(canvasWidthPx = 800f, canvasHeightPx = 600f)
+        val state = AppState(
+            latestState = StatePacket(
+                sequence = 5,
+                timestamp_ms = 1000,
+                position = PositionM(1.0, 0.0),
+                heading_deg = 0.0,
+                distance_m = 1.0
+            )
+        )
+
+        // Case 1: Timeout set to 3.0s, age is 2.0s -> NOT stale
+        val modelFresh = MapRenderer.generateRenderModel(
+            state, viewport, isStale = false, positionAgeSec = 2.0, staleTimeoutSec = 3.0
+        )
+        assertNotNull(modelFresh.robotMarker)
+        assertFalse(modelFresh.robotMarker!!.isStale)
+        assertEquals(MapColor.RobotVibrant, modelFresh.robotMarker!!.fillColor)
+
+        // Case 2: Timeout set to 3.0s, age is 3.5s -> IS stale
+        val modelStaleLong = MapRenderer.generateRenderModel(
+            state, viewport, isStale = false, positionAgeSec = 3.5, staleTimeoutSec = 3.0
+        )
+        assertNotNull(modelStaleLong.robotMarker)
+        assertTrue(modelStaleLong.robotMarker!!.isStale)
+
+        // Case 3: Timeout set to 0.5s, age is 0.8s -> IS stale
+        val modelStaleShort = MapRenderer.generateRenderModel(
+            state, viewport, isStale = false, positionAgeSec = 0.8, staleTimeoutSec = 0.5
+        )
+        assertNotNull(modelStaleShort.robotMarker)
+        assertTrue(modelStaleShort.robotMarker!!.isStale)
     }
 
     @Test
