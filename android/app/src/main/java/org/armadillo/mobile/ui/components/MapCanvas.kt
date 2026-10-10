@@ -140,9 +140,15 @@ fun MapCanvas(
                 drawLandmark(landmark, textMeasurer)
             }
 
-            // 5. Draw Hazards
-            renderModel.hazardMarkers.forEach { hazard ->
-                drawHazard(hazard, textMeasurer)
+            // 5. Draw Hazards (Clustered at low zoom, expanding on zoom)
+            if (renderModel.clusteredHazards.isNotEmpty()) {
+                renderModel.clusteredHazards.forEach { cluster ->
+                    drawClusteredHazard(cluster, textMeasurer)
+                }
+            } else {
+                renderModel.hazardMarkers.forEach { hazard ->
+                    drawHazard(hazard, textMeasurer)
+                }
             }
 
             // 6. Draw Robot Marker
@@ -381,4 +387,64 @@ private fun DrawScope.drawHazard(
         )
     )
     drawText(textLayoutResult = layout, topLeft = Offset(cx + 8f, cy - 6f))
+}
+
+private fun DrawScope.drawClusteredHazard(
+    cluster: org.armadillo.mobile.feature.map.ClusteredHazardRender,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer
+) {
+    val cx = cluster.centerScreenPosition.x
+    val cy = cluster.centerScreenPosition.y
+    val clusterColor = if (cluster.isSimulated) StatusAmber else StatusRed
+
+    if (cluster.isCluster) {
+        // Draw cluster count badge (pulsing halo + inner solid badge)
+        drawCircle(
+            color = clusterColor.copy(alpha = 0.25f),
+            radius = 16f,
+            center = Offset(cx, cy)
+        )
+        drawCircle(
+            color = clusterColor,
+            radius = 10f,
+            center = Offset(cx, cy)
+        )
+        drawCircle(
+            color = Color.White,
+            radius = 10f,
+            center = Offset(cx, cy),
+            style = Stroke(width = 1.5f)
+        )
+
+        val countLayout = textMeasurer.measure(
+            text = "${cluster.count}",
+            style = TextStyle(
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace
+            )
+        )
+        drawText(
+            textLayoutResult = countLayout,
+            topLeft = Offset(cx - (countLayout.size.width / 2f), cy - (countLayout.size.height / 2f))
+        )
+
+        val labelLayout = textMeasurer.measure(
+            text = cluster.badgeLabel,
+            style = TextStyle(
+                color = clusterColor,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+        )
+        drawText(textLayoutResult = labelLayout, topLeft = Offset(cx + 12f, cy - 6f))
+    } else {
+        // Single hazard item
+        val h = cluster.hazards.firstOrNull()
+        if (h != null) {
+            drawHazard(h, textMeasurer)
+        }
+    }
 }

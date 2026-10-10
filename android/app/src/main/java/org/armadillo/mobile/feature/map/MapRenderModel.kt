@@ -92,6 +92,7 @@ data class MapRenderModel(
     val startMarker: CircleRender? = null,
     val landmarkMarkers: List<LandmarkMarkerRender> = emptyList(),
     val hazardMarkers: List<HazardMarkerRender> = emptyList(),
+    val clusteredHazards: List<ClusteredHazardRender> = emptyList(),
     val driftUncertaintyCircle: CircleRender? = null,
     val robotMarker: RobotMarkerRender? = null,
     val disclaimer: DisclaimerRender? = null

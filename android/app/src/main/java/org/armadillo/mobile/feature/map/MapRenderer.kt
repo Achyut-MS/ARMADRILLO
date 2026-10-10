@@ -135,6 +135,8 @@ object MapRenderer {
             driftCircle = null
         }
 
+        val clusteredHazards = HazardClusterer.cluster(hazardMarkers)
+
         return MapRenderModel(
             gridLines = gridLines,
             gridSpacingM = gridSpacing,
@@ -143,6 +145,7 @@ object MapRenderer {
             startMarker = startMarker,
             landmarkMarkers = landmarkMarkers,
             hazardMarkers = hazardMarkers,
+            clusteredHazards = clusteredHazards,
             driftUncertaintyCircle = driftCircle,
             robotMarker = robotMarker,
             disclaimer = disclaimer
