@@ -26,6 +26,7 @@ class ReplayTransportClient(
 
     private val originalPackets = packets.toList()
     private var preparedPackets = mutableListOf<String>()
+    private var preparedTimestamps = LongArray(0)
 
     private val _inboundPackets = MutableSharedFlow<String>(extraBufferCapacity = 1000)
     override val inboundPackets: Flow<String> = _inboundPackets.asSharedFlow()
@@ -62,6 +63,9 @@ class ReplayTransportClient(
             }
         }
         preparedPackets = list
+        preparedTimestamps = LongArray(list.size) { i ->
+            extractTimestampMsFast(list[i]) ?: -1L
+        }
     }
 
     override suspend fun connect() {
@@ -150,20 +154,28 @@ class ReplayTransportClient(
                             }
                         }
 
-                        // Pacing calculation
+                        // Pacing calculation using pre-computed timestamps
                         val nextIndex = currentIndex + 1
                         if (nextIndex < preparedPackets.size) {
-                            val currentTs = extractTimestampMs(raw)
-                            val nextTs = extractTimestampMs(preparedPackets[nextIndex])
-                            if (currentTs != null && nextTs != null && nextTs > currentTs) {
+                            val currentTs = preparedTimestamps[idx]
+                            val nextTs = preparedTimestamps[nextIndex]
+                            if (currentTs >= 0 && nextTs >= 0 && nextTs > currentTs) {
                                 val delta = nextTs - currentTs
                                 if (speedMultiplier > 0.0 && !speedMultiplier.isInfinite()) {
                                     val delayMs = (delta / speedMultiplier).toLong()
                                     if (delayMs > 0) {
                                         delay(delayMs)
+                                    } else {
+                                        yield()
                                     }
+                                } else {
+                                    yield()
                                 }
+                            } else {
+                                yield()
                             }
+                        } else {
+                            yield()
                         }
 
                         currentIndex++
@@ -173,6 +185,7 @@ class ReplayTransportClient(
                         currentIndex = 0
                         _inboundPackets.emit("__SESSION_RESET__")
                         onLoopRestart?.invoke()
+                        yield()
                     }
                 } while (loop && isActive)
                 if (!loop && isActive) {
@@ -190,7 +203,23 @@ class ReplayTransportClient(
         _inboundPackets.emit(raw)
     }
 
-    private fun extractTimestampMs(raw: String): Long? {
+    private fun extractTimestampMsFast(raw: String): Long? {
+        val key = "\"timestamp_ms\":"
+        val idx = raw.indexOf(key)
+        if (idx != -1) {
+            val start = idx + key.length
+            var end = start
+            while (end < raw.length && (raw[end].isWhitespace() || raw[end] == ':')) {
+                end++
+            }
+            val numStart = end
+            while (end < raw.length && (raw[end].isDigit() || raw[end] == '-')) {
+                end++
+            }
+            if (numStart < end) {
+                return raw.substring(numStart, end).toLongOrNull()
+            }
+        }
         return try {
             val jsonElement = Json.parseToJsonElement(raw)
             jsonElement.jsonObject["timestamp_ms"]?.jsonPrimitive?.longOrNull

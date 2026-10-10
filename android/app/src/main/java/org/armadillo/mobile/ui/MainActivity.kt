@@ -1,6 +1,8 @@
 package org.armadillo.mobile.ui
 
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.os.StrictMode
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -10,8 +12,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.armadillo.mobile.core.connection.ConnectionStateMachine
 import org.armadillo.mobile.core.control.CommandDispatcher
 import org.armadillo.mobile.core.control.CommandEmitter
@@ -40,6 +46,8 @@ import org.armadillo.mobile.ui.theme.ArmadilloTheme
 
 class MainActivity : ComponentActivity() {
 
+    private val backgroundScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
     private lateinit var sessionRepository: SessionRepository
     private lateinit var connectionStateMachine: ConnectionStateMachine
     private lateinit var commandDispatcher: CommandDispatcher
@@ -53,6 +61,22 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // StrictMode: detect main-thread disk IO, network IO, and heavy operations in debug builds
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            StrictMode.setThreadPolicy(
+                StrictMode.ThreadPolicy.Builder()
+                    .detectAll()
+                    .penaltyLog()
+                    .build()
+            )
+            StrictMode.setVmPolicy(
+                StrictMode.VmPolicy.Builder()
+                    .detectAll()
+                    .penaltyLog()
+                    .build()
+            )
+        }
+
         // Keep screen on during robot inspection operations
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
@@ -60,13 +84,13 @@ class MainActivity : ComponentActivity() {
         settingsPreferences = SettingsPreferences(this)
         val initialSettings = settingsPreferences.loadSettings()
 
-        // Initialize with bundled golden session
+        // Initialize with bundled golden session off-main
         val jsonContent = loadAssetString("golden_sessions/straight_line.json")
         val initialReplay = ReplayTransportClient.fromGoldenSessionJson(
             jsonArrayString = jsonContent,
             speedMultiplier = 1.0,
             loop = true,
-            scope = lifecycleScope
+            scope = backgroundScope
         )
         replayClient = initialReplay
         currentTransport = initialReplay
@@ -77,12 +101,12 @@ class MainActivity : ComponentActivity() {
             transportClient = initialReplay,
             parser = parser,
             sequenceGate = gate,
-            scope = lifecycleScope
+            scope = backgroundScope
         )
         connectionStateMachine = ConnectionStateMachine(
             transportClient = initialReplay,
             sessionRepository = sessionRepository,
-            scope = lifecycleScope
+            scope = backgroundScope
         )
 
         val emitter = CommandEmitter(transportClient = initialReplay)
@@ -91,17 +115,17 @@ class MainActivity : ComponentActivity() {
             emitter = emitter,
             motionStrategy = RepeatedKeepAlive(repeatIntervalMs = 100L),
             landmarkSource = ManualEntryLandmarkSource(),
-            scope = lifecycleScope
+            scope = backgroundScope
         )
 
         viewModel = ConsoleViewModel(
             sessionRepository = sessionRepository,
             connectionStateMachine = connectionStateMachine,
             commandDispatcher = commandDispatcher,
-            scope = lifecycleScope
+            scope = backgroundScope
         )
 
-        lifecycleScope.launch {
+        backgroundScope.launch {
             initialReplay.connect()
         }
 
@@ -114,7 +138,7 @@ class MainActivity : ComponentActivity() {
                     uiState = uiState,
                     gestureController = viewModel.mapGestureController,
                     onDirectionPress = { direction ->
-                        scope.launch {
+                        scope.launch(Dispatchers.Default) {
                             val cmd = when (direction) {
                                 DriveDirection.FORWARD -> CommandType.FORWARD
                                 DriveDirection.REVERSE -> CommandType.REVERSE
@@ -125,27 +149,27 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDirectionRelease = {
-                        scope.launch {
+                        scope.launch(Dispatchers.Default) {
                             viewModel.onDriveRelease(CommandType.STOP)
                         }
                     },
                     onStopClick = {
-                        scope.launch {
+                        scope.launch(Dispatchers.Default) {
                             viewModel.onDrivePress(CommandType.STOP)
                         }
                     },
                     onEstopClick = {
-                        scope.launch {
+                        scope.launch(Dispatchers.Default) {
                             viewModel.triggerEstop()
                         }
                     },
                     onClearEstopClick = {
-                        scope.launch {
+                        scope.launch(Dispatchers.Default) {
                             viewModel.clearEstop(confirmed = true)
                         }
                     },
                     onLandmarkClick = {
-                        scope.launch {
+                        scope.launch(Dispatchers.Default) {
                             viewModel.sendLandmark("LM_${System.currentTimeMillis() % 1000}")
                         }
                     },
@@ -186,38 +210,38 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun loadAndPlaySession(sessionName: String) {
-        val jsonContent = loadAssetString("golden_sessions/$sessionName")
-        lifecycleScope.launch {
+        backgroundScope.launch {
+            val jsonContent = loadAssetString("golden_sessions/$sessionName")
             replayClient?.disconnect()
 
             val newReplay = ReplayTransportClient.fromGoldenSessionJson(
                 jsonArrayString = jsonContent,
                 speedMultiplier = 1.0,
                 loop = true,
-                scope = lifecycleScope
+                scope = backgroundScope
             )
             replayClient = newReplay
             currentTransport = newReplay
 
             sessionRepository = SessionRepository(
                 transportClient = newReplay,
-                scope = lifecycleScope
+                scope = backgroundScope
             )
             connectionStateMachine = ConnectionStateMachine(
                 transportClient = newReplay,
                 sessionRepository = sessionRepository,
-                scope = lifecycleScope
+                scope = backgroundScope
             )
             commandDispatcher = CommandDispatcher(
                 transportClient = newReplay,
                 emitter = CommandEmitter(newReplay),
-                scope = lifecycleScope
+                scope = backgroundScope
             )
             viewModel = ConsoleViewModel(
                 sessionRepository = sessionRepository,
                 connectionStateMachine = connectionStateMachine,
                 commandDispatcher = commandDispatcher,
-                scope = lifecycleScope
+                scope = backgroundScope
             )
 
             newReplay.connect()
@@ -232,32 +256,32 @@ class MainActivity : ComponentActivity() {
             networkBinder.bindToWifiHotspot()
             RobotConnectionService.start(this, "Connected to ${settings.tcpHost}:${settings.tcpPort}")
 
-            lifecycleScope.launch {
+            backgroundScope.launch {
                 replayClient?.disconnect()
                 replayClient = null
 
                 val streamClient = StreamTransportClient(
                     host = settings.tcpHost,
                     port = settings.tcpPort,
-                    scope = lifecycleScope
+                    scope = backgroundScope
                 )
                 currentTransport = streamClient
 
                 val videoSource = MjpegVideoSource(
                     streamUri = settings.videoUrl,
-                    scope = lifecycleScope
+                    scope = backgroundScope
                 )
                 videoSource.start()
 
                 sessionRepository = SessionRepository(
                     transportClient = streamClient,
-                    scope = lifecycleScope
+                    scope = backgroundScope
                 )
                 connectionStateMachine = ConnectionStateMachine(
                     transportClient = streamClient,
                     sessionRepository = sessionRepository,
                     staleTimeoutMs = settings.staleTimeoutMs,
-                    scope = lifecycleScope
+                    scope = backgroundScope
                 )
                 commandDispatcher = CommandDispatcher(
                     transportClient = streamClient,
@@ -267,14 +291,14 @@ class MainActivity : ComponentActivity() {
                         "LatchedUntilStop" -> LatchedUntilStop()
                         else -> RepeatedKeepAlive(settings.repeatIntervalMs)
                     },
-                    scope = lifecycleScope
+                    scope = backgroundScope
                 )
                 viewModel = ConsoleViewModel(
                     sessionRepository = sessionRepository,
                     connectionStateMachine = connectionStateMachine,
                     commandDispatcher = commandDispatcher,
                     videoSource = videoSource,
-                    scope = lifecycleScope
+                    scope = backgroundScope
                 )
                 viewModel.updateSettings(settings)
 
@@ -298,9 +322,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // Fail-safe: halt crawler immediately when application is backgrounded or screen locked
-        lifecycleScope.launch(Dispatchers.IO) {
+        backgroundScope.launch(Dispatchers.Default) {
             try {
-                commandDispatcher.onDrivePress(CommandType.STOP)
+                commandDispatcher.stop()
             } catch (_: Exception) {}
         }
     }
@@ -309,8 +333,11 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         networkBinder.unbind()
         RobotConnectionService.stop(this)
-        lifecycleScope.launch {
-            currentTransport?.disconnect()
+        backgroundScope.launch {
+            try {
+                currentTransport?.disconnect()
+            } catch (_: Exception) {}
         }
+        backgroundScope.cancel()
     }
 }

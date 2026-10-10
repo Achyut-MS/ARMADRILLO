@@ -76,7 +76,7 @@ class ConsoleViewModel(
                 connectionStateMachine.alerts
             ) { connState, alertsList ->
                 Pair(connState, alertsList)
-            }.collect { (connState, alertsList) ->
+            }.conflate().collect { (connState, alertsList) ->
                 val banner = ConnectionBannerState(
                     connectionState = connState,
                     ageOfLastFixMs = connectionStateMachine.ageOfLastFixMs,
@@ -100,7 +100,7 @@ class ConsoleViewModel(
                 commandDispatcher.estopDeliveryStatus
             ) { mState, pLandmarks, deliveryStatus ->
                 Triple(mState, pLandmarks, deliveryStatus)
-            }.collect { (mState, pLandmarks, deliveryStatus) ->
+            }.conflate().collect { (mState, pLandmarks, deliveryStatus) ->
                 val activeCmd = if (mState is MotionState.Driving) mState.command else null
                 val isControlLost = mState is MotionState.ControlLost
                 val isEstopLatched = mState is MotionState.EstopLatched
@@ -141,27 +141,27 @@ class ConsoleViewModel(
         _uiState.update { it.copy(activeTab = tab) }
     }
 
-    suspend fun onDrivePress(command: CommandType) {
+    suspend fun onDrivePress(command: CommandType) = withContext(Dispatchers.Default) {
         commandDispatcher.onDrivePress(command)
     }
 
-    suspend fun onDriveRelease(command: CommandType) {
+    suspend fun onDriveRelease(command: CommandType) = withContext(Dispatchers.Default) {
         commandDispatcher.onDriveRelease(command)
     }
 
-    suspend fun triggerEstop() {
+    suspend fun triggerEstop() = withContext(Dispatchers.Default) {
         commandDispatcher.sendEstop()
     }
 
-    suspend fun clearEstop(confirmed: Boolean = true): Boolean {
-        return commandDispatcher.clearEstopLatch(confirmed)
+    suspend fun clearEstop(confirmed: Boolean = true): Boolean = withContext(Dispatchers.Default) {
+        commandDispatcher.clearEstopLatch(confirmed)
     }
 
-    suspend fun resetEstop() {
+    suspend fun resetEstop() = withContext(Dispatchers.Default) {
         commandDispatcher.resetEstop()
     }
 
-    suspend fun sendLandmark(landmarkId: String) {
+    suspend fun sendLandmark(landmarkId: String) = withContext(Dispatchers.Default) {
         commandDispatcher.sendLandmarkSet(landmarkId)
     }
 

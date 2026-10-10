@@ -114,17 +114,17 @@ class SessionRepository(
         }
     }
 
-    suspend fun connect() {
+    suspend fun connect() = kotlinx.coroutines.withContext(Dispatchers.IO) {
         transportClient.connect()
     }
 
-    suspend fun disconnect() {
+    suspend fun disconnect() = kotlinx.coroutines.withContext(Dispatchers.IO) {
         transportClient.disconnect()
     }
 
-    suspend fun sendCommand(commandPacket: CommandPacket): Boolean {
+    suspend fun sendCommand(commandPacket: CommandPacket): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
         logger?.logOutbound(commandPacket)
-        return transportClient.send(commandPacket)
+        transportClient.send(commandPacket)
     }
 
     fun startNewSession() {

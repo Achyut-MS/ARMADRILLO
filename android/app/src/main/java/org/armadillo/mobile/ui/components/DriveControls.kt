@@ -279,6 +279,8 @@ private fun DriveButton(
     onPress: () -> Unit,
     onRelease: () -> Unit
 ) {
+    val currentOnPress by androidx.compose.runtime.rememberUpdatedState(onPress)
+    val currentOnRelease by androidx.compose.runtime.rememberUpdatedState(onRelease)
     var isPressed by remember { mutableStateOf(false) }
 
     Box(
@@ -298,10 +300,13 @@ private fun DriveButton(
                 awaitEachGesture {
                     awaitFirstDown()
                     isPressed = true
-                    onPress()
-                    waitForUpOrCancellation()
-                    isPressed = false
-                    onRelease()
+                    try {
+                        currentOnPress()
+                        waitForUpOrCancellation()
+                    } finally {
+                        isPressed = false
+                        currentOnRelease()
+                    }
                 }
             }
     ) {

@@ -35,13 +35,14 @@ def generate_route():
     def add_state():
         nonlocal seq, ts, drift
         drift += 0.0005
+        normalized_heading = (heading % 360.0 + 360.0) % 360.0
         packets.append({
             "v": 1,
             "type": "state",
             "sequence": seq,
             "timestamp_ms": ts,
             "position": {"x_m": round(x, 4), "y_m": round(y, 4)},
-            "heading_deg": round(heading, 1),
+            "heading_deg": round(normalized_heading, 1),
             "distance_m": round(dist, 4),
             "anchor_id": anchor_id,
             "drift_since_anchor_m": round(drift, 4),
