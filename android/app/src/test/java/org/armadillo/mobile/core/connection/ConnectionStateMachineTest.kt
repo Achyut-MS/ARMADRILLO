@@ -222,4 +222,96 @@ class ConnectionStateMachineTest {
             client.disconnect()
         }
     }
+
+    @Test
+    fun testSequenceResetAlertAutoDismissesAfter5Seconds() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(testDispatcher)
+
+        var fakeTime = 1000L
+        val client = ReplayTransportClient(packets = emptyList(), scope = scope)
+        val repo = SessionRepository(client, scope = scope)
+        val stateMachine = ConnectionStateMachine(
+            transportClient = client,
+            sessionRepository = repo,
+            enableTicker = false,
+            clock = { fakeTime },
+            scope = scope
+        )
+
+        try {
+            stateMachine.onSessionReset("Test reset")
+            assertTrue(stateMachine.alerts.value.any { it is SystemAlert.SequenceReset })
+
+            // 1. Advance time to 4.9s (still within 5s window) -> alert should still be present
+            fakeTime += 4900L
+            stateMachine.checkAlertTimeouts()
+            assertTrue(stateMachine.alerts.value.any { it is SystemAlert.SequenceReset })
+
+            // 2. Advance time past 5.0s -> alert must be auto-dismissed
+            fakeTime += 200L
+            stateMachine.checkAlertTimeouts()
+            assertFalse(
+                stateMachine.alerts.value.any { it is SystemAlert.SequenceReset },
+                "SequenceReset alert must be auto-dismissed after 5 seconds"
+            )
+        } finally {
+            stateMachine.stop()
+        }
+    }
+
+    @Test
+    fun testRealFaultAlertsNeverAutoDismissWhileTrue() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(testDispatcher)
+
+        var fakeTime = 1000L
+        val packets = listOf(
+            """{"v":1,"type":"state","sequence":0,"timestamp_ms":100,"position":{"x_m":0.0,"y_m":0.0},"heading_deg":0.0,"distance_m":0.0}"""
+        )
+        val client = ReplayTransportClient(packets = packets, speedMultiplier = 0.0, scope = scope)
+        val repo = SessionRepository(client, scope = scope)
+        val stateMachine = ConnectionStateMachine(
+            transportClient = client,
+            sessionRepository = repo,
+            staleTimeoutMs = 1500L,
+            enableTicker = false,
+            autoReconnectEnabled = false,
+            clock = { fakeTime },
+            scope = scope
+        )
+
+        try {
+            // 1. Trigger Disconnected LinkLost alert
+            client.disconnect()
+            scope.advanceTimeBy(10)
+            assertTrue(stateMachine.alerts.value.any { it is SystemAlert.LinkLost })
+
+            // 2. Advance fake clock by 60 seconds -> LinkLost must NOT auto-dismiss while disconnected
+            fakeTime += 60000L
+            stateMachine.checkStaleness()
+            assertTrue(
+                stateMachine.alerts.value.any { it is SystemAlert.LinkLost },
+                "LinkLost alert must NOT be auto-dismissed while still disconnected"
+            )
+
+            // 3. Reconnect and trigger Stale alert
+            client.connect()
+            scope.advanceTimeBy(10)
+            fakeTime += 2000L
+            stateMachine.checkStaleness()
+            assertTrue(stateMachine.alerts.value.any { it is SystemAlert.StalePosition })
+
+            // Advance clock by 30 seconds -> StalePosition must NOT auto-dismiss while still stale
+            fakeTime += 30000L
+            stateMachine.checkStaleness()
+            assertTrue(
+                stateMachine.alerts.value.any { it is SystemAlert.StalePosition },
+                "StalePosition alert must NOT be auto-dismissed while still stale"
+            )
+        } finally {
+            stateMachine.stop()
+            client.disconnect()
+        }
+    }
 }

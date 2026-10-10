@@ -171,6 +171,8 @@ class ConnectionStateMachine(
     }
 
     fun checkStaleness() {
+        checkAlertTimeouts()
+
         val currentConn = _connectionState.value
         if (currentConn == ConnectionState.CONNECTED) {
             val age = ageOfLastFixMs
@@ -183,6 +185,15 @@ class ConnectionStateMachine(
             if (age <= staleTimeoutMs && lastStatePacketReceivedTimeMs != null) {
                 _connectionState.value = ConnectionState.CONNECTED
                 removeAlertsOfType<SystemAlert.StalePosition>()
+            }
+        }
+    }
+
+    fun checkAlertTimeouts() {
+        val now = clock()
+        _alerts.update { current ->
+            current.filterNot { alert ->
+                alert is SystemAlert.SequenceReset && (now - alert.timestampMs >= 5000L)
             }
         }
     }
