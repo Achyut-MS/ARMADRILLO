@@ -8,9 +8,10 @@ As established in *Mapping Split (Revision 2)*:
 
 ---
 
-## 2. Proposed Contract Extensions
+## 2. Proposed Contract Extensions (Separate from Section 11 TBDs)
+*Note: The official TBDs (TBD-1 through TBD-8) are defined in Mapping Split Section 11. Video streaming, simulated flags, and session IDs are separate architectural proposals.*
 
-### 2.1 Video Stream Transport (TBD-3)
+### 2.1 Video Stream Transport (Architectural Proposal)
 Live camera inspection requires high-bandwidth, low-latency video streaming. The mobile operator console architecture isolates this via the `VideoSource` interface.
 Two candidate transport architectures are proposed for Person 1 / Hardware evaluation:
 1. **Candidate A (Out-of-Band HTTP MJPEG / RTSP Stream)**:

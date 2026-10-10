@@ -52,17 +52,25 @@ android/
 - [x] Phase 8: console UI+hazard/telemetry/video seam
 - [x] Phase 9: fake robot + end-to-end + hardware handoff
 
-## 4. TBD Isolations
+## 4. TBD Isolations (Mapping Split Section 11)
 
-| TBD Item | Isolation Strategy / Interface |
-| :--- | :--- |
-| **TBD-1 transport** | Abstracted behind the `TransportClient` interface (`ReplayTransportClient` vs. `SocketTransportClient`). |
-| **TBD-2 motion command semantics** | Abstracted behind `CommandTimingStrategy` (e.g., `KeepAliveTimingStrategy` for continuous driving). |
-| **TBD-4 hazard classes** | Represented as an opaque `String` in data models. The UI renders unknown strings as-is without crashing. |
-| **TBD-5 stale timeout** | A configurable duration threshold injected into `StalenessTracker`. |
-| **TBD-6 telemetry keys** | Deserialized as a generic `Map<String, JsonElement>`. The UI iterates all pairs safely. |
-| **TBD-7 landmark workflow** | Handled by state machines inside `CommandDispatcher` and isolated component logic in `LandmarkButton`. |
-| **TBD-8 command acks** | Validation behavior handled via `SequenceValidator` separating outbound emissions from inbound state. |
+| TBD Item | Description | Isolation Strategy / Interface |
+| :--- | :--- | :--- |
+| **TBD-1** | **Transport Carrier & Framing** | Abstracted behind the `TransportClient` interface (`ReplayTransportClient` vs. `StreamTransportClient`). |
+| **TBD-2** | **Motion Semantics** | Abstracted behind `MotionStrategy` interface (`RepeatedKeepAlive`, `TimedPulse`, `LatchedUntilStop`). |
+| **TBD-3** | **Track Geometry / Encoder Resolution** | Managed robot-side by dead reckoning engine; app receives metric $(x, y, \theta)$ poses with no hardware wheel assumptions. |
+| **TBD-4** | **Hazard Class Enumeration** | Opaque `String` in data models. The UI renders unknown strings as-is (`UNKNOWN: <class>`) without crashing. |
+| **TBD-5** | **Stale Timeout** | Configurable duration threshold injected into `ConnectionStateMachine` and `MapRenderer`. |
+| **TBD-6** | **Telemetry Fields & Units** | Deserialized as a generic `Map<String, JsonElement>`. The UI iterates all pairs safely. |
+| **TBD-7** | **Landmark Workflow** | Abstracted behind `LandmarkSource` interface (`PreSurveyedLandmarkSource`, runtime entry) and pending event tracking. |
+| **TBD-8** | **Command Ack** | Abstracted behind `CommandAckStrategy` separating outbound unconfirmed intent from verified robot state. |
+
+### Contract Proposals (Separate from TBDs)
+The following are distinct contract extension proposals (documented in `docs/person2/contract-proposals.md`) and are **NOT** part of the Section 11 TBD items:
+1. **Video Stream Transport Proposal**: Dedicated out-of-band HTTP MJPEG stream (`http://<host>:81/stream`) via `VideoSource` interface.
+2. **`simulated` Flag Proposal**: Optional boolean flag on hazard/state packets to mark lab synthetic data with `[SIMULATED]` badges.
+3. **`session_id` Proposal**: Optional session string for tracking robot microcontroller reboots.
+4. **Debris Actuation Workflow Proposal**: Operator manual confirmation seam for ML debris recommendations.
 
 ## 5. Identified Conflicts
 
