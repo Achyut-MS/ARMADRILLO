@@ -44,6 +44,7 @@ data class ConnectionBannerState(
 data class ReplayModeState(
     val selectedSessionName: String = "straight_line.json",
     val availableSessions: List<String> = listOf(
+        "synthetic_test_route.json",
         "straight_line.json",
         "single_turn_right.json",
         "s_bend.json",

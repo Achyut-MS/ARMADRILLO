@@ -382,9 +382,24 @@ class FakeRobotServer:
             print(f"[FakeRobot] Socket send error: {e}")
 
     def _load_session_packets(self):
-        if not self.golden_session_path or not os.path.exists(self.golden_session_path):
+        target_path = self.golden_session_path
+        if not target_path or target_path.lower() == "synthetic":
+            # Default to synthetic test route in fake_robot directory
+            cur_dir = os.path.dirname(os.path.abspath(__file__))
+            synth_path = os.path.join(cur_dir, "synthetic_test_route.json")
+            if os.path.exists(synth_path):
+                target_path = synth_path
+
+        if not target_path or not os.path.exists(target_path):
             return []
-        with open(self.golden_session_path, "r", encoding="utf-8") as f:
+
+        if "synthetic" in target_path.lower():
+            print("[FakeRobot NOTICE] -----------------------------------------------------------------")
+            print("[FakeRobot NOTICE] SYNTHETIC_TEST_ROUTE_NOT_PERSON_1_GOLDEN_SESSION")
+            print("[FakeRobot NOTICE] Exercising map visualization with multi-turn synthetic route.")
+            print("[FakeRobot NOTICE] -----------------------------------------------------------------")
+
+        with open(target_path, "r", encoding="utf-8") as f:
             content = f.read().strip()
             if content.startswith("["):
                 return json.loads(content)
