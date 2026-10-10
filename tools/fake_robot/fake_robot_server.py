@@ -195,8 +195,8 @@ class FakeRobotServer:
                     "event": {
                         "name": "landmark_applied",
                         "id": "LM-01",
-                        "x_m": 0.2,
-                        "y_m": 0.1,
+                        "x_m": self.last_known_x_m,
+                        "y_m": self.last_known_y_m,
                         "correction_m": 0.0028,
                     },
                 }
@@ -216,10 +216,17 @@ class FakeRobotServer:
 
         print(f"[FakeRobot] Streaming {len(packets)} packets from golden session...")
         prev_ts = None
+        total_packets = len(packets)
 
         for idx, packet in enumerate(packets):
             if not self.running:
                 break
+
+            # Track real golden path position
+            if packet.get("type") == "state" and "position" in packet:
+                self.last_known_x_m = packet["position"].get("x_m", 0.0)
+                self.last_known_y_m = packet["position"].get("y_m", 0.0)
+                self.last_known_heading_deg = packet.get("heading_deg", 0.0)
 
             # Fault: Stall
             if self.stall and idx >= 1:
@@ -256,6 +263,40 @@ class FakeRobotServer:
             self._send_packet(client_sock, packet)
             self.sent_packets_count += 1
 
+            # Dynamically emit methane hazard along golden path (~33% progress)
+            if idx == total_packets // 3:
+                methane_pkt = {
+                    "v": 1,
+                    "type": "hazard",
+                    "sequence": self.sent_packets_count + 500,
+                    "timestamp_ms": int(time.time() * 1000),
+                    "hazard": {
+                        "class": "methane",
+                        "confidence": 0.89,
+                        "x_m": self.last_known_x_m,
+                        "y_m": self.last_known_y_m,
+                        "simulated": False,
+                    },
+                }
+                self._send_packet(client_sock, methane_pkt)
+
+            # Dynamically emit H2S simulated hazard along golden path (~66% progress)
+            if idx == (2 * total_packets) // 3:
+                h2s_pkt = {
+                    "v": 1,
+                    "type": "hazard",
+                    "sequence": self.sent_packets_count + 501,
+                    "timestamp_ms": int(time.time() * 1000),
+                    "hazard": {
+                        "class": "H2S",
+                        "confidence": 0.96,
+                        "x_m": self.last_known_x_m,
+                        "y_m": self.last_known_y_m,
+                        "simulated": True,
+                    },
+                }
+                self._send_packet(client_sock, h2s_pkt)
+
             # Fault: Duplicate
             if idx in self.dup_indices:
                 print(f"[FakeRobot FAULT] Duplicating packet {idx}")
@@ -267,14 +308,17 @@ class FakeRobotServer:
         seq = 0
         while self.running:
             now_ms = int(time.time() * 1000)
+            self.last_known_x_m = seq * 0.05
+            self.last_known_y_m = 0.0
+
             state_pkt = {
                 "v": 1,
                 "type": "state",
                 "sequence": seq,
                 "timestamp_ms": now_ms,
-                "position": {"x_m": seq * 0.05, "y_m": 0.0},
+                "position": {"x_m": self.last_known_x_m, "y_m": self.last_known_y_m},
                 "heading_deg": 0.0,
-                "distance_m": seq * 0.05,
+                "distance_m": self.last_known_x_m,
                 "anchor_id": None,
                 "drift_since_anchor_m": 0.0,
             }
@@ -290,7 +334,7 @@ class FakeRobotServer:
                 }
                 self._send_packet(client_sock, telemetry_pkt)
 
-            # Emit methane hazard
+            # Emit methane hazard at exact current path position
             if seq == 6:
                 methane_pkt = {
                     "v": 1,
@@ -300,14 +344,14 @@ class FakeRobotServer:
                     "hazard": {
                         "class": "methane",
                         "confidence": 0.88,
-                        "x_m": seq * 0.05,
-                        "y_m": 0.0,
+                        "x_m": self.last_known_x_m,
+                        "y_m": self.last_known_y_m,
                         "simulated": False,
                     },
                 }
                 self._send_packet(client_sock, methane_pkt)
 
-            # Emit H2S hazard with simulated: true
+            # Emit H2S hazard with simulated: true at exact current path position
             if seq == 12:
                 h2s_pkt = {
                     "v": 1,
@@ -317,8 +361,8 @@ class FakeRobotServer:
                     "hazard": {
                         "class": "H2S",
                         "confidence": 0.95,
-                        "x_m": seq * 0.05,
-                        "y_m": 0.05,
+                        "x_m": self.last_known_x_m,
+                        "y_m": self.last_known_y_m,
                         "simulated": True,
                     },
                 }
