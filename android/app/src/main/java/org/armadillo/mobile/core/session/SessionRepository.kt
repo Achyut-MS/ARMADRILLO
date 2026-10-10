@@ -27,6 +27,9 @@ class SessionRepository(
     init {
         scope.launch {
             transportClient.linkEvents.collect { event ->
+                if (event is LinkEvent.Connected) {
+                    sequenceGate.startNewSession()
+                }
                 _appState.update { it.copy(linkEvent = event) }
             }
         }

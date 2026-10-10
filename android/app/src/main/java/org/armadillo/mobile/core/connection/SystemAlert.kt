@@ -45,4 +45,10 @@ sealed interface SystemAlert {
         override val timestampMs: Long,
         override val message: String = "HAZARD DETECTED: ${hazardClass.uppercase()} (${(confidence * 100).toInt()}%) at ($x_m, $y_m)"
     ) : SystemAlert
+
+    data class SequenceReset(
+        val reason: String = "Robot reconnected or new session started",
+        override val timestampMs: Long,
+        override val message: String = "SEQUENCE RESET: Sequence tracking reset ($reason)"
+    ) : SystemAlert
 }

@@ -96,8 +96,10 @@ class ConnectionStateMachine(
                 reconnectJob?.cancel()
                 currentBackoffMs = initialBackoffMs
                 connectionEstablishedTimeMs = clock()
+                lastObservedSequence = null
                 _connectionState.value = ConnectionState.CONNECTED
                 removeAlertsOfType<SystemAlert.LinkLost>()
+                addAlert(SystemAlert.SequenceReset("Link reconnected — sequence gate reset to 0", clock()))
             }
             is LinkEvent.Disconnected, is LinkEvent.Error -> {
                 val reason = when (event) {
@@ -224,6 +226,12 @@ class ConnectionStateMachine(
 
     fun clearAlerts() {
         _alerts.value = emptyList()
+    }
+
+    fun onSessionReset(reason: String = "Operator started new session") {
+        lastObservedSequence = null
+        lastStatePacketReceivedTimeMs = null
+        addAlert(SystemAlert.SequenceReset(reason = reason, timestampMs = clock()))
     }
 
     suspend fun manualConnect() {

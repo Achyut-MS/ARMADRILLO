@@ -160,4 +160,66 @@ class ConnectionStateMachineTest {
             client.disconnect()
         }
     }
+
+    @Test
+    fun testSequenceResetOnReconnectAndNewSession() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(testDispatcher)
+
+        var fakeTime = 1000L
+        val initialPackets = listOf(
+            """{"v":1,"type":"state","sequence":0,"timestamp_ms":100,"position":{"x_m":0.0,"y_m":0.0},"heading_deg":0.0,"distance_m":0.0}""",
+            """{"v":1,"type":"state","sequence":10,"timestamp_ms":200,"position":{"x_m":0.5,"y_m":0.0},"heading_deg":0.0,"distance_m":0.5}"""
+        )
+
+        val client = ReplayTransportClient(
+            packets = initialPackets,
+            speedMultiplier = 0.0,
+            scope = scope
+        )
+        val repo = SessionRepository(client, scope = scope)
+        val stateMachine = ConnectionStateMachine(
+            transportClient = client,
+            sessionRepository = repo,
+            autoReconnectEnabled = false,
+            enableTicker = false,
+            clock = { fakeTime },
+            scope = scope
+        )
+
+        try {
+            // 1. Initial connect and process packets up to seq 10
+            client.connect()
+            scope.advanceTimeBy(100)
+            assertEquals(10L, repo.appState.value.latestState?.sequence)
+            assertEquals(2, repo.appState.value.stats.accepted)
+
+            // 2. Disconnect and Reconnect (simulating robot reboot)
+            client.disconnect()
+            scope.advanceTimeBy(10)
+            fakeTime += 5000L
+
+            client.connect()
+            scope.advanceTimeBy(10)
+
+            // SequenceReset alert must be present for operator
+            assertTrue(stateMachine.alerts.value.any { it is SystemAlert.SequenceReset })
+
+            val rebootPacket = """{"v":1,"type":"state","sequence":0,"timestamp_ms":6000,"position":{"x_m":0.0,"y_m":0.0},"heading_deg":0.0,"distance_m":0.0}"""
+            client.injectInboundPacket(rebootPacket)
+            scope.advanceTimeBy(10)
+
+            // Must be ACCEPTED, NOT ignored as out-of-order/duplicate!
+            assertEquals(0L, repo.appState.value.latestState?.sequence)
+            assertEquals(0, repo.appState.value.stats.outOfOrder)
+            assertEquals(0, repo.appState.value.stats.duplicate)
+
+            // 4. Test explicit new session action
+            stateMachine.onSessionReset("Operator reset")
+            assertTrue(stateMachine.alerts.value.any { it is SystemAlert.SequenceReset && it.reason == "Operator reset" })
+        } finally {
+            stateMachine.stop()
+            client.disconnect()
+        }
+    }
 }

@@ -174,6 +174,10 @@ class ReplayTransportClient(
         }
     }
 
+    suspend fun injectInboundPacket(raw: String) {
+        _inboundPackets.emit(raw)
+    }
+
     private fun extractTimestampMs(raw: String): Long? {
         return try {
             val jsonElement = Json.parseToJsonElement(raw)

@@ -55,6 +55,7 @@ fun AlertsBar(
                 is SystemAlert.StalePosition -> Icons.Default.Warning to StatusAmber
                 is SystemAlert.RisingCounters -> Icons.Default.Warning to StatusAmber
                 is SystemAlert.SchemaVersionWarning -> Icons.Default.Info to StatusCyan
+                is SystemAlert.SequenceReset -> Icons.Default.Info to StatusCyan
             }
 
             Surface(

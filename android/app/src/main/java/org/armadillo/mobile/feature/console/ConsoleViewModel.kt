@@ -184,6 +184,11 @@ class ConsoleViewModel(
         mapGestureController.onResetView(path)
     }
 
+    fun startNewSession() {
+        sessionRepository.startNewSession()
+        connectionStateMachine.onSessionReset()
+    }
+
     fun updateSettings(
         staleTimeoutMs: Long? = null,
         motionStrategyName: String? = null,
