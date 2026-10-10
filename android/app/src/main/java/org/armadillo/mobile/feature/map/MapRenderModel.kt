@@ -58,6 +58,7 @@ data class HazardMarkerRender(
     val screenPosition: ScreenPoint,
     val hazardClass: String,
     val isKnownClass: Boolean,
+    val isSimulated: Boolean = false,
     val labelText: String,
     val confidence: Double,
     val color: MapColor

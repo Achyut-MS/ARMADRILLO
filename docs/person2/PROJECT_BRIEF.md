@@ -49,7 +49,7 @@ android/
 - [x] Phase 5: map rendering
 - [x] Phase 6: controls+commands
 - [x] Phase 7: connection/stale/failsafe
-- [ ] Phase 8: console UI+hazard/telemetry/video seam
+- [x] Phase 8: console UI+hazard/telemetry/video seam
 - [ ] Phase 9: fake robot + end-to-end + hardware handoff
 
 ## 4. TBD Isolations

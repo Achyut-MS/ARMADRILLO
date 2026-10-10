@@ -63,7 +63,8 @@ data class HazardData(
     val hazardClass: String,
     val confidence: Double,
     val x_m: Double,
-    val y_m: Double
+    val y_m: Double,
+    val simulated: Boolean? = null
 )
 
 @Serializable

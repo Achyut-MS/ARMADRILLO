@@ -65,11 +65,13 @@ object MapRenderer {
         val hazardMarkers = appState.hazards.map { hz ->
             val screenPos = viewport.worldToScreen(hz.x_m, hz.y_m)
             val isKnown = hz.hazardClass.lowercase() in KNOWN_HAZARD_CLASSES
+            val isSim = hz.simulated == true
             val pct = (hz.confidence * 100).roundToInt()
+            val simTag = if (isSim) "[SIMULATED] " else ""
             val label = if (isKnown) {
-                "${hz.hazardClass.uppercase()} ($pct%)"
+                "$simTag${hz.hazardClass.uppercase()} ($pct%)"
             } else {
-                "UNKNOWN: ${hz.hazardClass} ($pct%)"
+                "${simTag}UNKNOWN: ${hz.hazardClass} ($pct%)"
             }
             val color = if (isKnown) MapColor.HazardAlert else MapColor.HazardUnknown
 
@@ -77,6 +79,7 @@ object MapRenderer {
                 screenPosition = screenPos,
                 hazardClass = hz.hazardClass,
                 isKnownClass = isKnown,
+                isSimulated = isSim,
                 labelText = label,
                 confidence = hz.confidence,
                 color = color
