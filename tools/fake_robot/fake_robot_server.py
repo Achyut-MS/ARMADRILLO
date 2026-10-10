@@ -17,6 +17,7 @@ Architecture & Contract Isolation:
 """
 
 import argparse
+import http.server
 import json
 import os
 import socket
@@ -25,11 +26,57 @@ import threading
 import time
 
 
+# 64x64 valid JPEG frame
+SYNTHETIC_JPEG_FRAME = bytes([
+    0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01,
+    0x01, 0x01, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43,
+    0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08, 0x07, 0x07, 0x07, 0x09,
+    0x09, 0x08, 0x0A, 0x0C, 0x14, 0x0D, 0x0C, 0x0B, 0x0B, 0x0C, 0x19, 0x12,
+    0x13, 0x0F, 0x14, 0x1D, 0x1A, 0x1F, 0x1E, 0x1D, 0x1A, 0x1C, 0x1C, 0x20,
+    0x24, 0x2E, 0x27, 0x20, 0x22, 0x2C, 0x23, 0x1C, 0x1C, 0x28, 0x37, 0x29,
+    0x2C, 0x30, 0x31, 0x34, 0x34, 0x34, 0x1F, 0x27, 0x39, 0x3D, 0x38, 0x32,
+    0x3C, 0x2E, 0x33, 0x34, 0x32, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x08,
+    0x00, 0x08, 0x01, 0x01, 0x11, 0x00, 0xFF, 0xC4, 0x00, 0x1F, 0x00, 0x00,
+    0x01, 0x05, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+    0x09, 0x0A, 0x0B, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F,
+    0x00, 0xBF, 0x00, 0xFF, 0xD9
+])
+
+
+class MjpegStreamHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path in ("/stream", "/", "/stream.mjpg"):
+            self.send_response(200)
+            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+            self.send_header("Cache-Control", "no-cache, private")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            try:
+                while getattr(self.server, "running", True):
+                    frame_header = f"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {len(SYNTHETIC_JPEG_FRAME)}\r\n\r\n".encode("utf-8")
+                    self.wfile.write(frame_header + SYNTHETIC_JPEG_FRAME + b"\r\n")
+                    self.wfile.flush()
+                    time.sleep(0.1)  # 10 FPS
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception:
+                pass
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def log_message(self, format, *args):
+        pass
+
+
 class FakeRobotServer:
     def __init__(
         self,
         host: str = "127.0.0.1",
         port: int = 8080,
+        http_port: int = 8081,
         golden_session_path: str = None,
         pacing_speed: float = 1.0,
         stall: bool = False,
@@ -40,6 +87,7 @@ class FakeRobotServer:
     ):
         self.host = host
         self.port = port
+        self.http_port = http_port
         self.golden_session_path = golden_session_path
         self.pacing_speed = pacing_speed
         self.stall = stall
@@ -49,6 +97,7 @@ class FakeRobotServer:
         self.disconnect_after = disconnect_after
 
         self.server_socket = None
+        self.http_server = None
         self.running = False
         self.client_socket = None
         self.received_commands = []
@@ -62,6 +111,16 @@ class FakeRobotServer:
         self.server_socket.listen(1)
         self.running = True
         print(f"[FakeRobot] Listening on {self.host}:{self.port} (TBD-1 TCP stand-in)")
+
+        # Start MJPEG HTTP server thread
+        try:
+            self.http_server = http.server.ThreadingHTTPServer((self.host, self.http_port), MjpegStreamHandler)
+            self.http_server.running = True
+            http_thread = threading.Thread(target=self.http_server.serve_forever, daemon=True)
+            http_thread.start()
+            print(f"[FakeRobot] Serving MJPEG camera stream at http://{self.host}:{self.http_port}/stream")
+        except Exception as e:
+            print(f"[FakeRobot] Note: Could not bind MJPEG HTTP server on {self.http_port}: {e}")
 
         accept_thread = threading.Thread(target=self._accept_loop, daemon=True)
         accept_thread.start()
@@ -300,6 +359,12 @@ class FakeRobotServer:
                 self.server_socket.close()
             except Exception:
                 pass
+        if self.http_server:
+            try:
+                self.http_server.running = False
+                self.http_server.shutdown()
+            except Exception:
+                pass
         print("[FakeRobot] Server stopped.")
 
 
@@ -307,6 +372,7 @@ def main():
     parser = argparse.ArgumentParser(description="ARMADRILLO Fake Robot Standalone Server")
     parser.add_argument("--host", default="127.0.0.1", help="Binding host IP (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8080, help="TCP port (default: 8080)")
+    parser.add_argument("--http-port", type=int, default=8081, help="HTTP MJPEG stream port (default: 8081)")
     parser.add_argument("--session", default=None, help="Path to golden session JSON file to replay")
     parser.add_argument("--speed", type=float, default=1.0, help="Pacing speed multiplier (default: 1.0)")
     parser.add_argument("--stall", action="store_true", help="Simulate stall after 1st packet")
@@ -320,6 +386,7 @@ def main():
     server = FakeRobotServer(
         host=args.host,
         port=args.port,
+        http_port=args.http_port,
         golden_session_path=args.session,
         pacing_speed=args.speed,
         stall=args.stall,

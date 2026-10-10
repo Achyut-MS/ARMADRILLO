@@ -11,14 +11,13 @@ As established in *Mapping Split (Revision 2)*:
 ## 2. Proposed Contract Extensions (Separate from Section 11 TBDs)
 *Note: The official TBDs (TBD-1 through TBD-8) are defined in Mapping Split Section 11. Video streaming, simulated flags, and session IDs are separate architectural proposals.*
 
-### 2.1 Video Stream Transport (Architectural Proposal)
+### 2.1 Video Stream Transport (MJPEG over HTTP)
 Live camera inspection requires high-bandwidth, low-latency video streaming. The mobile operator console architecture isolates this via the `VideoSource` interface.
-Two candidate transport architectures are proposed for Person 1 / Hardware evaluation:
-1. **Candidate A (Out-of-Band HTTP MJPEG / RTSP Stream)**:
-   - Camera module on ESP32-CAM / companion SBC runs a dedicated web server on `http://192.168.4.1:81/stream`.
-   - Leaves the primary JSON control/telemetry socket unburdened by binary video payloads.
-2. **Candidate B (Multiplexed Tether Framing)**:
-   - Single TCP/WebSocket stream multiplexing binary video frames and JSON contract packets with a 1-byte packet type prefix.
+- **Chosen Standard: Out-of-Band MJPEG over HTTP**:
+  - The camera module / companion SBC runs a lightweight HTTP streaming endpoint on `http://192.168.4.1:81/stream` (or configurable host/port).
+  - Stream framing format: `multipart/x-mixed-replace; boundary=frame`.
+  - Leaves the primary JSON control/telemetry socket completely unburdened by binary video payloads.
+  - Fail-safe isolation: If the video stream drops or fails, the mobile app displays `"NO VIDEO"` without impacting map rendering or motor drive controls.
 
 ### 2.2 `simulated` Flag on State and Hazard Packets
 - **Proposed Field**: `simulated: boolean (optional, default false)` on `StatePacket`, `HazardPacket`, and `TelemetryPacket`.

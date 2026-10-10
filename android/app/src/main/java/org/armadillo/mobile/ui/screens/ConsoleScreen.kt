@@ -39,6 +39,7 @@ import org.armadillo.mobile.feature.console.ConsoleUiState
 import org.armadillo.mobile.feature.console.SettingsState
 import org.armadillo.mobile.feature.map.MapGestureController
 import org.armadillo.mobile.ui.components.AlertsBar
+import org.armadillo.mobile.ui.components.CameraFeedPanel
 import org.armadillo.mobile.ui.components.ConnectionBanner
 import org.armadillo.mobile.ui.components.DriveDirection
 import org.armadillo.mobile.ui.components.DrivePad
@@ -260,6 +261,9 @@ private fun PortraitConsoleLayout(
             // Telemetry Cards
             TelemetryPanel(model = uiState.telemetry)
 
+            // Live Camera Feed (MJPEG)
+            CameraFeedPanel(videoSource = uiState.videoSource)
+
             Spacer(modifier = Modifier.height(8.dp))
 
             // Hazard List
@@ -366,6 +370,11 @@ private fun LandscapeConsoleLayout(
             Spacer(modifier = Modifier.height(8.dp))
 
             TelemetryPanel(model = uiState.telemetry)
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Live Camera Feed (MJPEG)
+            CameraFeedPanel(videoSource = uiState.videoSource)
 
             Spacer(modifier = Modifier.height(8.dp))
 

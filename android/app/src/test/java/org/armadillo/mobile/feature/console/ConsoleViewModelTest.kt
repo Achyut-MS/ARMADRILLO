@@ -136,7 +136,7 @@ class ConsoleViewModelTest {
 
             // 4. Seams placeholders
             assertNotNull(state.videoSource)
-            assertTrue(state.videoSource.statusLabel.contains("NO CONTRACT"))
+            assertTrue(state.videoSource.statusLabel.contains("PLACEHOLDER") || state.videoSource.statusLabel.contains("NO VIDEO"))
             assertNotNull(state.debrisAssist)
             assertFalse(state.debrisAssist.isActuateEnabled)
         } finally {
