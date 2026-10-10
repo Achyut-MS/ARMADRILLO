@@ -1,0 +1,32 @@
+[
+  {
+    "trajectory": "straight_line",
+    "drift_m": 0.0,
+    "final_position_error_m": 0.0,
+    "measurement_definition": "Maximum Euclidean position difference observed during the session between the simulated sensor estimate and the hand-defined truth path; landmark truth is re-anchored at the supplied reference"
+  },
+  {
+    "trajectory": "ninety_degree_turn",
+    "drift_m": 0.0040000000000000036,
+    "final_position_error_m": 0.0040000000000000036,
+    "measurement_definition": "Maximum Euclidean position difference observed during the session between the simulated sensor estimate and the hand-defined truth path; landmark truth is re-anchored at the supplied reference"
+  },
+  {
+    "trajectory": "s_turn",
+    "drift_m": 0.0028284271247462356,
+    "final_position_error_m": 0.0028284271247461246,
+    "measurement_definition": "Maximum Euclidean position difference observed during the session between the simulated sensor estimate and the hand-defined truth path; landmark truth is re-anchored at the supplied reference"
+  },
+  {
+    "trajectory": "stop_start",
+    "drift_m": 0.0,
+    "final_position_error_m": 0.0,
+    "measurement_definition": "Maximum Euclidean position difference observed during the session between the simulated sensor estimate and the hand-defined truth path; landmark truth is re-anchored at the supplied reference"
+  },
+  {
+    "trajectory": "landmark_reset",
+    "drift_m": 0.0028284271247461927,
+    "final_position_error_m": 0.0,
+    "measurement_definition": "Maximum Euclidean position difference observed during the session between the simulated sensor estimate and the hand-defined truth path; landmark truth is re-anchored at the supplied reference"
+  }
+]

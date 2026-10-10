@@ -1,0 +1,100 @@
+[
+  {
+    "v": 1,
+    "type": "state",
+    "sequence": 0,
+    "timestamp_ms": 1720000000000,
+    "position": {
+      "x_m": 0.0,
+      "y_m": 0.0
+    },
+    "heading_deg": 0.0,
+    "distance_m": 0.0,
+    "anchor_id": null,
+    "drift_since_anchor_m": 0.0
+  },
+  {
+    "v": 1,
+    "type": "state",
+    "sequence": 1,
+    "timestamp_ms": 1720000000100,
+    "position": {
+      "x_m": 0.1,
+      "y_m": 0.0
+    },
+    "heading_deg": 0.0,
+    "distance_m": 0.1,
+    "anchor_id": null,
+    "drift_since_anchor_m": 0.0
+  },
+  {
+    "v": 1,
+    "type": "state",
+    "sequence": 2,
+    "timestamp_ms": 1720000000200,
+    "position": {
+      "x_m": 0.2,
+      "y_m": 0.0
+    },
+    "heading_deg": 0.0,
+    "distance_m": 0.2,
+    "anchor_id": null,
+    "drift_since_anchor_m": 0.0
+  },
+  {
+    "v": 1,
+    "type": "state",
+    "sequence": 3,
+    "timestamp_ms": 1720000000300,
+    "position": {
+      "x_m": 0.2,
+      "y_m": 0.0
+    },
+    "heading_deg": 0.0,
+    "distance_m": 0.2,
+    "anchor_id": null,
+    "drift_since_anchor_m": 0.0
+  },
+  {
+    "v": 1,
+    "type": "state",
+    "sequence": 4,
+    "timestamp_ms": 1720000000400,
+    "position": {
+      "x_m": 0.2,
+      "y_m": 0.0
+    },
+    "heading_deg": 0.0,
+    "distance_m": 0.2,
+    "anchor_id": null,
+    "drift_since_anchor_m": 0.0
+  },
+  {
+    "v": 1,
+    "type": "state",
+    "sequence": 5,
+    "timestamp_ms": 1720000000500,
+    "position": {
+      "x_m": 0.30000000000000004,
+      "y_m": 0.0
+    },
+    "heading_deg": 0.0,
+    "distance_m": 0.30000000000000004,
+    "anchor_id": null,
+    "drift_since_anchor_m": 0.0
+  },
+  {
+    "v": 1,
+    "type": "state",
+    "sequence": 6,
+    "timestamp_ms": 1720000000600,
+    "position": {
+      "x_m": 0.4,
+      "y_m": 0.0
+    },
+    "heading_deg": 0.0,
+    "distance_m": 0.4,
+    "anchor_id": null,
+    "drift_since_anchor_m": 0.0
+  }
+]

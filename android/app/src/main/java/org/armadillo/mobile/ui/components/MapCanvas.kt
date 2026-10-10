@@ -1,0 +1,384 @@
+package org.armadillo.mobile.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.CropFree
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.armadillo.mobile.feature.map.HazardMarkerRender
+import org.armadillo.mobile.feature.map.LandmarkMarkerRender
+import org.armadillo.mobile.feature.map.MapColor
+import org.armadillo.mobile.feature.map.MapGestureController
+import org.armadillo.mobile.feature.map.MapRenderModel
+import org.armadillo.mobile.feature.map.StrokeStyle
+import org.armadillo.mobile.ui.theme.AccentCyan
+import org.armadillo.mobile.ui.theme.AccentPurple
+import org.armadillo.mobile.ui.theme.DarkBackground
+import org.armadillo.mobile.ui.theme.DarkBorder
+import org.armadillo.mobile.ui.theme.DarkCard
+import org.armadillo.mobile.ui.theme.DarkSurface
+import org.armadillo.mobile.ui.theme.StatusAmber
+import org.armadillo.mobile.ui.theme.StatusGreen
+import org.armadillo.mobile.ui.theme.StatusRed
+import org.armadillo.mobile.ui.theme.TextMuted
+import org.armadillo.mobile.ui.theme.TextPrimary
+import org.armadillo.mobile.ui.theme.TextSecondary
+
+@Composable
+fun MapCanvas(
+    renderModel: MapRenderModel,
+    gestureController: MapGestureController,
+    modifier: Modifier = Modifier
+) {
+    val textMeasurer = rememberTextMeasurer()
+
+    Box(
+        modifier = modifier
+            .background(DarkBackground)
+            .testTag("map_canvas_container")
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        gestureController.onResetView(emptyList())
+                    }
+                )
+            }
+            .pointerInput(Unit) {
+                detectTransformGestures { centroid, pan, zoom, _ ->
+                    if (pan != Offset.Zero) {
+                        gestureController.onPan(pan.x, pan.y)
+                    }
+                    if (zoom != 1f) {
+                        gestureController.onPinchZoom(centroid.x, centroid.y, zoom)
+                    }
+                }
+            }
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("map_canvas")
+        ) {
+            val canvasWidth = size.width
+            val canvasHeight = size.height
+            gestureController.updateCanvasSize(canvasWidth, canvasHeight)
+
+            // 1. Draw Grid Lines
+            renderModel.gridLines.forEach { line ->
+                drawLine(
+                    color = if (line.isMajor) Color(0xFF26303C) else Color(0xFF1B222B),
+                    start = Offset(line.start.x, line.start.y),
+                    end = Offset(line.end.x, line.end.y),
+                    strokeWidth = if (line.isMajor) 1.5f else 1f
+                )
+            }
+
+            // 2. Draw Trajectory Polyline
+            if (renderModel.pathPolyline.size >= 2) {
+                val path = Path().apply {
+                    val first = renderModel.pathPolyline.first()
+                    moveTo(first.x, first.y)
+                    for (i in 1 until renderModel.pathPolyline.size) {
+                        val pt = renderModel.pathPolyline[i]
+                        lineTo(pt.x, pt.y)
+                    }
+                }
+                drawPath(
+                    path = path,
+                    color = AccentCyan.copy(alpha = 0.85f),
+                    style = Stroke(width = 4f)
+                )
+            }
+
+            // 3. Draw Start Point
+            renderModel.startMarker?.let { start ->
+                drawCircle(
+                    color = StatusGreen,
+                    radius = start.radiusPx,
+                    center = Offset(start.center.x, start.center.y)
+                )
+                drawCircle(
+                    color = DarkBackground,
+                    radius = start.radiusPx * 0.5f,
+                    center = Offset(start.center.x, start.center.y)
+                )
+            }
+
+            // 4. Draw Landmarks
+            renderModel.landmarkMarkers.forEach { landmark ->
+                drawLandmark(landmark, textMeasurer)
+            }
+
+            // 5. Draw Hazards
+            renderModel.hazardMarkers.forEach { hazard ->
+                drawHazard(hazard, textMeasurer)
+            }
+
+            // 6. Draw Robot Marker
+            renderModel.robotMarker?.let { robot ->
+                // Drift circle (advisory)
+                renderModel.driftUncertaintyCircle?.let { drift ->
+                    drawCircle(
+                        color = Color(0xFF8B949E).copy(alpha = 0.25f),
+                        radius = drift.radiusPx,
+                        center = Offset(drift.center.x, drift.center.y),
+                        style = Stroke(
+                            width = 2f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                        )
+                    )
+                }
+
+                // Robot marker vertices
+                if (robot.polygonVertices.size >= 3) {
+                    val markerPath = Path().apply {
+                        val first = robot.polygonVertices.first()
+                        moveTo(first.x, first.y)
+                        for (i in 1 until robot.polygonVertices.size) {
+                            val v = robot.polygonVertices[i]
+                            lineTo(v.x, v.y)
+                        }
+                        close()
+                    }
+
+                    if (robot.isStale) {
+                        // Degraded hollow/grey marker
+                        drawPath(
+                            path = markerPath,
+                            color = Color(0xFF6E7681),
+                            style = Stroke(
+                                width = 3f,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                            )
+                        )
+                    } else {
+                        // Solid vibrant marker
+                        drawPath(
+                            path = markerPath,
+                            color = AccentCyan
+                        )
+                        drawPath(
+                            path = markerPath,
+                            color = DarkBackground,
+                            style = Stroke(width = 2f)
+                        )
+                    }
+                }
+
+                // Stale age badge
+                if (robot.isStale && !robot.staleLabel.isNullOrEmpty()) {
+                    val badgeText = robot.staleLabel
+                    val textLayout = textMeasurer.measure(
+                        text = badgeText,
+                        style = TextStyle(
+                            color = StatusAmber,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    )
+                    val badgeX = robot.screenPosition.x - textLayout.size.width / 2f
+                    val badgeY = robot.screenPosition.y + 24f
+
+                    drawRect(
+                        color = Color(0xFF161B22).copy(alpha = 0.9f),
+                        topLeft = Offset(badgeX - 6f, badgeY - 2f),
+                        size = Size(textLayout.size.width + 12f, textLayout.size.height + 4f)
+                    )
+                    drawRect(
+                        color = StatusAmber,
+                        topLeft = Offset(badgeX - 6f, badgeY - 2f),
+                        size = Size(textLayout.size.width + 12f, textLayout.size.height + 4f),
+                        style = Stroke(width = 1f)
+                    )
+                    drawText(
+                        textLayoutResult = textLayout,
+                        topLeft = Offset(badgeX, badgeY)
+                    )
+                }
+            }
+
+            // 7. Scale Bar
+            renderModel.scaleBar?.let { scaleBar ->
+                drawLine(
+                    color = TextPrimary,
+                    start = Offset(scaleBar.barStart.x, scaleBar.barStart.y),
+                    end = Offset(scaleBar.barEnd.x, scaleBar.barEnd.y),
+                    strokeWidth = 3f
+                )
+                drawLine(
+                    color = TextPrimary,
+                    start = Offset(scaleBar.barStart.x, scaleBar.barStart.y - 4f),
+                    end = Offset(scaleBar.barStart.x, scaleBar.barStart.y + 4f),
+                    strokeWidth = 2f
+                )
+                drawLine(
+                    color = TextPrimary,
+                    start = Offset(scaleBar.barEnd.x, scaleBar.barEnd.y - 4f),
+                    end = Offset(scaleBar.barEnd.x, scaleBar.barEnd.y + 4f),
+                    strokeWidth = 2f
+                )
+                drawText(
+                    textMeasurer = textMeasurer,
+                    text = scaleBar.labelText,
+                    topLeft = Offset(scaleBar.barStart.x + 6f, scaleBar.barStart.y - 18f),
+                    style = TextStyle(
+                        color = TextPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                )
+            }
+        }
+
+        // Overlay: Disclaimer Label
+        renderModel.disclaimer?.let { disclaimer ->
+            Text(
+                text = disclaimer.text,
+                style = TextStyle(
+                    color = TextMuted,
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace
+                ),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+            )
+        }
+
+        // Floating Map Controls (Follow & Reset)
+        Surface(
+            color = DarkSurface.copy(alpha = 0.85f),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+        ) {
+            androidx.compose.foundation.layout.Row {
+                IconButton(
+                    onClick = { gestureController.toggleFollow() },
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = if (gestureController.viewport.isFollowingRobot) AccentCyan else TextMuted
+                    ),
+                    modifier = Modifier.size(36.dp).testTag("btn_follow_mode")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CenterFocusStrong,
+                        contentDescription = "Toggle Follow Mode"
+                    )
+                }
+                IconButton(
+                    onClick = { gestureController.onResetView(emptyList()) },
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = TextSecondary
+                    ),
+                    modifier = Modifier.size(36.dp).testTag("btn_reset_view")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CropFree,
+                        contentDescription = "Reset View (Fit to bounds)"
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawLandmark(
+    landmark: LandmarkMarkerRender,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer
+) {
+    val cx = landmark.screenPosition.x
+    val cy = landmark.screenPosition.y
+
+    val diamondPath = Path().apply {
+        moveTo(cx, cy - 8f)
+        lineTo(cx + 8f, cy)
+        lineTo(cx, cy + 8f)
+        lineTo(cx - 8f, cy)
+        close()
+    }
+
+    drawPath(path = diamondPath, color = AccentPurple)
+    drawPath(path = diamondPath, color = Color.White, style = Stroke(width = 1.5f))
+
+    val layout = textMeasurer.measure(
+        text = landmark.labelText,
+        style = TextStyle(
+            color = AccentPurple,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
+    )
+    drawText(textLayoutResult = layout, topLeft = Offset(cx + 10f, cy - 6f))
+}
+
+private fun DrawScope.drawHazard(
+    hazard: HazardMarkerRender,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer
+) {
+    val cx = hazard.screenPosition.x
+    val cy = hazard.screenPosition.y
+    val hazardColor = when (hazard.hazardClass.lowercase()) {
+        "crack_longitudinal", "crack_circumferential", "fracture" -> StatusRed
+        "pipe_joint", "lateral_connection", "weld" -> AccentCyan
+        "debris", "sediment", "obstruction" -> StatusAmber
+        else -> Color(0xFFFF9100) // Explicit unmapped amber
+    }
+
+    drawCircle(
+        color = hazardColor.copy(alpha = 0.3f),
+        radius = 12f,
+        center = Offset(cx, cy)
+    )
+    drawCircle(
+        color = hazardColor,
+        radius = 6f,
+        center = Offset(cx, cy)
+    )
+
+    val layout = textMeasurer.measure(
+        text = hazard.labelText,
+        style = TextStyle(
+            color = hazardColor,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
+    )
+    drawText(textLayoutResult = layout, topLeft = Offset(cx + 8f, cy - 6f))
+}

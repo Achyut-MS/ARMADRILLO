@@ -23,15 +23,33 @@ enum class ConsoleTab {
     SETTINGS
 }
 
+enum class MotionStrategyType {
+    REPEATED_KEEP_ALIVE,
+    TIMED_PULSE,
+    LATCHED_UNTIL_STOP
+}
+
+enum class TransportMode {
+    STREAM_TCP,
+    REPLAY
+}
+
 data class ConnectionBannerState(
-    val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
+    val connectionState: ConnectionState = ConnectionState.CONNECTED,
     val ageOfLastFixMs: Long = 0L,
     val isStale: Boolean = false,
-    val linkStatusText: String = "Disconnected"
+    val linkStatusText: String = "Connected"
 )
 
 data class ReplayModeState(
     val selectedSessionName: String = "straight_line.json",
+    val availableSessions: List<String> = listOf(
+        "straight_line.json",
+        "single_turn_right.json",
+        "s_bend.json",
+        "loop.json",
+        "corridor_with_hazards.json"
+    ),
     val speedMultiplier: Double = 1.0,
     val isPaused: Boolean = false,
     val loop: Boolean = false,
@@ -45,8 +63,12 @@ data class ReplayModeState(
 data class SettingsState(
     val staleTimeoutMs: Long = 1500L,
     val activeMotionStrategyName: String = "RepeatedKeepAlive",
+    val motionStrategy: MotionStrategyType = MotionStrategyType.REPEATED_KEEP_ALIVE,
     val repeatIntervalMs: Long = 100L,
-    val transportTypeName: String = "ReplayTransportClient"
+    val transportTypeName: String = "ReplayTransportClient",
+    val transportMode: TransportMode = TransportMode.REPLAY,
+    val tcpHost: String = "10.0.2.2",
+    val tcpPort: Int = 8080
 )
 
 data class ConsoleUiState(
@@ -64,6 +86,11 @@ data class ConsoleUiState(
     val replayMode: ReplayModeState = ReplayModeState(),
     val settings: SettingsState = SettingsState()
 ) {
+    val connectionState: ConnectionState get() = connectionBanner.connectionState
+    val fixAgeMs: Long? get() = if (connectionBanner.ageOfLastFixMs > 0) connectionBanner.ageOfLastFixMs else null
+    val transportName: String get() = settings.transportTypeName
+    val mapRenderModel: MapRenderModel get() = map
+
     /**
      * Hard Rule: ESTOP button is always present and active on every console layout and screen state.
      */

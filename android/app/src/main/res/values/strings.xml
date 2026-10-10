@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ARMADRILLO</string>
+    <string name="estop">EMERGENCY STOP</string>
+    <string name="estop_desc">Immediate priority emergency stop</string>
+    <string name="landmark_set">SET LANDMARK</string>
+    <string name="connection_notification_channel">Robot Link Service</string>
+    <string name="connection_notification_title">ARMADRILLO Link Active</string>
+</resources>

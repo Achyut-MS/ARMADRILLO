@@ -1,6 +1,6 @@
 # ARMADRILLO Person 2 — Files Created & Modified
 
-All code and documentation created for Person 2's mobile operator console, protocol engine, map renderer, transport adapters, and standalone fake robot testing harness are listed below.
+All code and documentation created for Person 2's mobile operator console, protocol engine, map renderer, transport adapters, Compose UI application, standalone fake robot testing harness, and hardware handoffs are listed below.
 
 > [!NOTE]
 > In accordance with the project rules, **zero files** in `Mapping/` were modified or imported, and **no position math** (extrapolation, dead reckoning, or smoothing written back to coordinates) exists in the application.
@@ -12,7 +12,7 @@ All code and documentation created for Person 2's mobile operator console, proto
 - [`docs/person2/world-to-screen.md`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/docs/person2/world-to-screen.md): Coordinate frames, Y-inversion rationale, mathematical formulas, and pinch invariance proofs.
 - [`docs/person2/contract-proposals.md`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/docs/person2/contract-proposals.md): Formal proposals for video stream transport, `simulated` flags, `session_id` reboot recovery, and ML debris actuation.
 - [`docs/person2/HARDWARE_HANDOFF.md`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/docs/person2/HARDWARE_HANDOFF.md): Microcontroller integration guide, packet schemas, sequence rules, timing, and bring-up checklist.
-- [`docs/person2/FILES_CHANGED.md`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/docs/person2/FILES_CHANGED.md): This inventory.
+- [`docs/person2/FILES_CHANGED.md`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/docs/person2/FILES_CHANGED.md): Complete project inventory.
 
 ---
 
@@ -22,7 +22,20 @@ All code and documentation created for Person 2's mobile operator console, proto
 
 ---
 
-## 3. Core Domain & Infrastructure (`android/app/src/main/java/org/armadillo/mobile/core/`)
+## 3. Android Build & Manifest Configuration (`android/`)
+- [`android/build.gradle.kts`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/build.gradle.kts): Root build configuration with AGP and Kotlin plugins.
+- [`android/settings.gradle.kts`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/settings.gradle.kts): Plugin management and dependency resolution repositories.
+- [`android/gradle.properties`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/gradle.properties): UTF-8 JVM flags and project settings.
+- [`android/gradlew`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/gradlew) / [`android/gradlew.bat`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/gradlew.bat): Gradle wrapper scripts.
+- [`android/gradle/wrapper/gradle-wrapper.properties`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/gradle/wrapper/gradle-wrapper.properties): Gradle 8.10 wrapper distribution.
+- [`android/app/build.gradle.kts`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/build.gradle.kts): Android application module with Jetpack Compose, Material3, Robolectric, and JUnit testing.
+- [`android/app/src/main/AndroidManifest.xml`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/AndroidManifest.xml): Manifest with Wi-Fi/Internet permissions, foreground service declaration, and network security configuration.
+- [`android/app/src/main/res/xml/network_security_config.xml`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/res/xml/network_security_config.xml): Cleartext traffic whitelist limited to crawler/robot local subnets.
+- [`android/app/src/main/res/values/strings.xml`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/res/values/strings.xml): App string resources.
+
+---
+
+## 4. Core Domain & Infrastructure (`android/app/src/main/java/org/armadillo/mobile/core/`)
 - [`core/model/ContractPacket.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/core/model/ContractPacket.kt): Kotlin serialization data models for `StatePacket`, `EventPacket`, `HazardPacket`, `TelemetryPacket`, and `CommandPacket`.
 - [`core/packet/PacketParser.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/core/packet/PacketParser.kt): Robust JSON parser with strict field/range validation and unknown-version warning.
 - [`core/packet/SequenceGate.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/core/packet/SequenceGate.kt): Sequence gate tracking accepted, duplicate, out-of-order, and malformed counts.
@@ -42,24 +55,28 @@ All code and documentation created for Person 2's mobile operator console, proto
 - [`core/control/CommandDispatcher.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/core/control/CommandDispatcher.kt): Motion dispatcher, priority ESTOP burst (20Hz), landmark resolution, and link-drop fail-safe.
 - [`core/connection/ConnectionStateMachine.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/core/connection/ConnectionStateMachine.kt): Connection state machine (`DISCONNECTED`, `CONNECTING`, `CONNECTED`, `STALE`), fix age tracking, and auto-reconnect backoff.
 - [`core/connection/SystemAlert.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/core/connection/SystemAlert.kt): System alert sealed classes for operational warnings.
+- [`core/network/NetworkBinder.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/core/network/NetworkBinder.kt): Wi-Fi hotspot socket binding via `ConnectivityManager.bindProcessToNetwork`.
+- [`service/RobotConnectionService.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/service/RobotConnectionService.kt): Foreground service maintaining continuous link and notification.
 
 ---
 
-## 4. Feature Modules (`android/app/src/main/java/org/armadillo/mobile/feature/`)
-- [`feature/map/MapRenderModel.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/feature/map/MapRenderModel.kt): Declarative render models for polyline, robot marker, landmarks, hazards, grid, and scale bar.
-- [`feature/map/PathDecimator.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/feature/map/PathDecimator.kt): Radial distance path decimation for 60fps rendering without modifying stored data.
-- [`feature/map/MapRenderer.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/feature/map/MapRenderer.kt): Pure rendering function, adaptive grid generation, and stale marker degradation.
-- [`feature/map/MapGestureController.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/feature/map/MapGestureController.kt): Gesture handler for pan, pinch zoom, reset view, and follow toggle.
-- [`feature/controls/ControlsModels.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/feature/controls/ControlsModels.kt): State models for drive pad, ESTOP button, and landmark button.
-- [`feature/telemetry/TelemetryModels.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/feature/telemetry/TelemetryModels.kt): Telemetry panel with dynamic key formatting, hazard list, and packet stats.
-- [`feature/seams/VideoSource.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/feature/seams/VideoSource.kt): Video source interface and placeholder implementation.
-- [`feature/seams/DebrisAssist.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/feature/seams/DebrisAssist.kt): Debris assist ML recommendation seam (disabled).
-- [`feature/console/ConsoleModels.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/feature/console/ConsoleModels.kt): Console UI state, layout modes (portrait stacked / landscape split), replay mode, and settings.
-- [`feature/console/ConsoleViewModel.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/feature/console/ConsoleViewModel.kt): Unified ViewModel orchestrating domain repositories, connection, and controls.
+## 5. UI Architecture & Jetpack Compose Screens (`android/app/src/main/java/org/armadillo/mobile/`)
+- [`ui/MainActivity.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/MainActivity.kt): Activity setup, keep-screen-on, lifecycle observer for STOP fail-safe, and default replay mode on launch.
+- [`ui/theme/Theme.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/theme/Theme.kt), [`Color.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/theme/Color.kt), [`Type.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/theme/Type.kt): High-contrast dark industrial theme.
+- [`ui/components/MapCanvas.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/components/MapCanvas.kt): Canvas map renderer (polyline, directional robot marker, landmarks, hazards, drift circle, scale bar, disclaimer, stale degradation, gestures).
+- [`ui/components/DriveControls.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/components/DriveControls.kt): Directional D-pad with press/hold/release pointer events, big always-visible **ESTOP** button, and landmark button.
+- [`ui/components/ConnectionBanner.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/components/ConnectionBanner.kt): Connection state badge (`CONNECTED`, `STALE`, `CONNECTING`, `DISCONNECTED`) and fix age display.
+- [`ui/components/TelemetryPanel.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/components/TelemetryPanel.kt): Dynamic telemetry cards and distance display.
+- [`ui/components/HazardListPanel.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/components/HazardListPanel.kt): Chronological hazard list with confidence badges and tap-to-focus.
+- [`ui/components/PacketStatsPanel.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/components/PacketStatsPanel.kt): Sequence counter monitors (Accepted, Malformed, Duplicate, Out-of-Order).
+- [`ui/components/AlertsBar.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/components/AlertsBar.kt): System alert banner.
+- [`ui/screens/ConsoleScreen.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/screens/ConsoleScreen.kt): Master operator screen supporting Portrait stacked and Landscape split layouts.
+- [`ui/screens/ReplayScreen.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/screens/ReplayScreen.kt): Session selector, speed slider, pause/play/seek controls, and fault toggles.
+- [`ui/screens/SettingsScreen.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/main/java/org/armadillo/mobile/ui/screens/SettingsScreen.kt): Transport selection, host/port, stale timeout, motion strategy, and repeat interval.
 
 ---
 
-## 5. Automated Test Suite (`android/app/src/test/java/org/armadillo/mobile/`)
+## 6. Automated Test Suite (`android/app/src/test/java/org/armadillo/mobile/`)
 - [`core/packet/PacketParserTest.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/test/java/org/armadillo/mobile/core/packet/PacketParserTest.kt): 9 tests (schema, golden sessions, malformed, ranges, unknown keys).
 - [`core/transport/ReplayTransportClientTest.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/test/java/org/armadillo/mobile/core/transport/ReplayTransportClientTest.kt): 6 tests (pacing, faults, controls, commands).
 - [`core/transport/PacketLoggerAndReplayTest.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/test/java/org/armadillo/mobile/core/transport/PacketLoggerAndReplayTest.kt): 2 tests (JSONL logging and playback).
@@ -70,3 +87,4 @@ All code and documentation created for Person 2's mobile operator console, proto
 - [`core/connection/ConnectionStateMachineTest.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/test/java/org/armadillo/mobile/core/connection/ConnectionStateMachineTest.kt): 3 tests (staleness, auto-reconnect backoff, alerts).
 - [`feature/map/MapRendererTest.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/test/java/org/armadillo/mobile/feature/map/MapRendererTest.kt): 5 tests (render layers, 5k decimation, gestures, golden session renders).
 - [`feature/console/ConsoleViewModelTest.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/test/java/org/armadillo/mobile/feature/console/ConsoleViewModelTest.kt): 3 tests (ESTOP omnipresence, generic telemetry, settings).
+- [`ui/ConsoleComposeUiTest.kt`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/android/app/src/test/java/org/armadillo/mobile/ui/ConsoleComposeUiTest.kt): 4 tests (ESTOP presence/clicks across all connection states and essential UI rendering).

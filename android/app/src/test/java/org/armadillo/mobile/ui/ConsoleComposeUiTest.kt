@@ -1,0 +1,155 @@
+package org.armadillo.mobile.ui
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import org.armadillo.mobile.core.connection.ConnectionState
+import org.armadillo.mobile.feature.console.ConnectionBannerState
+import org.armadillo.mobile.feature.console.ConsoleLayoutMode
+import org.armadillo.mobile.feature.console.ConsoleUiState
+import org.armadillo.mobile.feature.map.MapGestureController
+import org.armadillo.mobile.ui.screens.ConsoleScreen
+import org.armadillo.mobile.ui.theme.ArmadilloTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.assertTrue
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ConsoleComposeUiTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    @Test
+    fun estopButton_isDisplayedAndClickable_inConnectedState() {
+        var clicked = false
+        val uiState = ConsoleUiState(
+            connectionBanner = ConnectionBannerState(connectionState = ConnectionState.CONNECTED)
+        )
+        composeTestRule.setContent {
+            ArmadilloTheme {
+                ConsoleScreen(
+                    uiState = uiState,
+                    gestureController = MapGestureController(),
+                    onDirectionPress = {},
+                    onDirectionRelease = {},
+                    onStopClick = {},
+                    onEstopClick = { clicked = true },
+                    onLandmarkClick = {},
+                    onSessionSelected = {},
+                    onSpeedChanged = {},
+                    onPauseToggle = {},
+                    onResetReplay = {},
+                    onFaultToggle = { _, _, _, _ -> },
+                    onSaveSettings = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("btn_estop").assertExists()
+        composeTestRule.onNodeWithTag("btn_estop").performClick()
+        assertTrue(clicked, "ESTOP click should register in CONNECTED state")
+    }
+
+    @Test
+    fun estopButton_isDisplayedAndClickable_inStaleState() {
+        var clicked = false
+        val uiState = ConsoleUiState(
+            connectionBanner = ConnectionBannerState(connectionState = ConnectionState.STALE, isStale = true)
+        )
+        composeTestRule.setContent {
+            ArmadilloTheme {
+                ConsoleScreen(
+                    uiState = uiState,
+                    gestureController = MapGestureController(),
+                    onDirectionPress = {},
+                    onDirectionRelease = {},
+                    onStopClick = {},
+                    onEstopClick = { clicked = true },
+                    onLandmarkClick = {},
+                    onSessionSelected = {},
+                    onSpeedChanged = {},
+                    onPauseToggle = {},
+                    onResetReplay = {},
+                    onFaultToggle = { _, _, _, _ -> },
+                    onSaveSettings = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("btn_estop").assertExists()
+        composeTestRule.onNodeWithTag("btn_estop").performClick()
+        assertTrue(clicked, "ESTOP click should register in STALE state")
+    }
+
+    @Test
+    fun estopButton_isDisplayedAndClickable_inDisconnectedState() {
+        var clicked = false
+        val uiState = ConsoleUiState(
+            connectionBanner = ConnectionBannerState(connectionState = ConnectionState.DISCONNECTED)
+        )
+        composeTestRule.setContent {
+            ArmadilloTheme {
+                ConsoleScreen(
+                    uiState = uiState,
+                    gestureController = MapGestureController(),
+                    onDirectionPress = {},
+                    onDirectionRelease = {},
+                    onStopClick = {},
+                    onEstopClick = { clicked = true },
+                    onLandmarkClick = {},
+                    onSessionSelected = {},
+                    onSpeedChanged = {},
+                    onPauseToggle = {},
+                    onResetReplay = {},
+                    onFaultToggle = { _, _, _, _ -> },
+                    onSaveSettings = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("btn_estop").assertExists()
+        composeTestRule.onNodeWithTag("btn_estop").performClick()
+        assertTrue(clicked, "ESTOP click should register in DISCONNECTED state")
+    }
+
+    @Test
+    fun consoleScreen_rendersAllEssentialControls() {
+        val uiState = ConsoleUiState()
+        composeTestRule.setContent {
+            ArmadilloTheme {
+                ConsoleScreen(
+                    uiState = uiState,
+                    gestureController = MapGestureController(),
+                    onDirectionPress = {},
+                    onDirectionRelease = {},
+                    onStopClick = {},
+                    onEstopClick = {},
+                    onLandmarkClick = {},
+                    onSessionSelected = {},
+                    onSpeedChanged = {},
+                    onPauseToggle = {},
+                    onResetReplay = {},
+                    onFaultToggle = { _, _, _, _ -> },
+                    onSaveSettings = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("connection_banner").assertExists()
+        composeTestRule.onNodeWithTag("btn_estop").assertExists()
+        composeTestRule.onNodeWithTag("drive_pad").assertExists()
+        composeTestRule.onNodeWithTag("btn_landmark_set").assertExists()
+        composeTestRule.onNodeWithTag("telemetry_panel").assertExists()
+        composeTestRule.onNodeWithTag("hazard_list_panel").assertExists()
+        composeTestRule.onNodeWithTag("packet_stats_panel").assertExists()
+    }
+}
