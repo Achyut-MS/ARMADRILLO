@@ -78,7 +78,7 @@ data class TelemetryPacket(
 
 @Serializable
 enum class CommandType {
-    FORWARD, REVERSE, LEFT, RIGHT, STOP, ESTOP, LANDMARK_SET, DEBRIS_ACTUATE
+    FORWARD, REVERSE, LEFT, RIGHT, STOP, ESTOP, LANDMARK_SET
 }
 
 @Serializable

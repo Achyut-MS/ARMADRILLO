@@ -101,10 +101,6 @@ class CommandDispatcher(
         _pendingLandmarks.value = _pendingLandmarks.value - landmarkId
     }
 
-    suspend fun sendDebrisActuate(): CommandPacket {
-        return emitter.emit(CommandType.DEBRIS_ACTUATE)
-    }
-
     fun resetSequence() {
         emitter.resetSequence()
     }
