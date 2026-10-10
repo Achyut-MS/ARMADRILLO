@@ -44,6 +44,7 @@ class ReplayTransportClient(
     private var pauseSignal: CompletableDeferred<Unit>? = null
 
     val isPaused: Boolean get() = isPausedInternal
+    var onLoopRestart: (() -> Unit)? = null
 
     init {
         preparePacketList()
@@ -94,6 +95,8 @@ class ReplayTransportClient(
 
     fun seekToStart() {
         currentIndex = 0
+        _inboundPackets.tryEmit("__SESSION_RESET__")
+        onLoopRestart?.invoke()
     }
 
     private fun startReplayLoop() {
@@ -164,6 +167,8 @@ class ReplayTransportClient(
 
                     if (loop && isActive) {
                         currentIndex = 0
+                        _inboundPackets.emit("__SESSION_RESET__")
+                        onLoopRestart?.invoke()
                     }
                 } while (loop && isActive)
             } catch (e: CancellationException) {

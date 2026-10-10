@@ -18,6 +18,11 @@ class SequenceGate {
 
     fun startNewSession() {
         lastSequence = null
+        stats.malformed = 0
+        stats.duplicate = 0
+        stats.outOfOrder = 0
+        stats.unknownVersion = 0
+        stats.accepted = 0
     }
 
     fun check(sequence: Long): SequenceGateResult {

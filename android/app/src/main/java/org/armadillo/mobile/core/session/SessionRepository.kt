@@ -12,6 +12,7 @@ import org.armadillo.mobile.core.model.*
 import org.armadillo.mobile.core.packet.*
 import org.armadillo.mobile.core.transport.LinkEvent
 import org.armadillo.mobile.core.transport.PacketLogger
+import org.armadillo.mobile.core.transport.ReplayTransportClient
 import org.armadillo.mobile.core.transport.TransportClient
 
 class SessionRepository(
@@ -25,12 +26,19 @@ class SessionRepository(
     val appState: StateFlow<AppState> = _appState.asStateFlow()
 
     init {
+        if (transportClient is ReplayTransportClient) {
+            transportClient.onLoopRestart = {
+                startNewSession()
+            }
+        }
+
         scope.launch {
             transportClient.linkEvents.collect { event ->
                 if (event is LinkEvent.Connected) {
-                    sequenceGate.startNewSession()
+                    startNewSession()
+                } else {
+                    _appState.update { it.copy(linkEvent = event) }
                 }
-                _appState.update { it.copy(linkEvent = event) }
             }
         }
 
@@ -42,6 +50,11 @@ class SessionRepository(
     }
 
     private fun processInboundRawPacket(raw: String) {
+        if (raw == "__SESSION_RESET__") {
+            startNewSession()
+            return
+        }
+
         when (val result = parser.parse(raw)) {
             is ParseResult.MalformedJson -> {
                 sequenceGate.recordMalformed()

@@ -196,4 +196,50 @@ class SessionRepositoryTest {
         repository.sendCommand(cmd)
         assertTrue(logger.entries.any { it.dir == "tx" && it.raw.contains("STOP") })
     }
+
+    @Test
+    fun testReplayGoldenSessionsWithLoop_faultCountersStayZero() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(testDispatcher)
+
+        val goldenFiles = listOf(
+            "straight_line.json",
+            "ninety_degree_turn.json",
+            "s_turn.json",
+            "stop_start.json",
+            "landmark_reset.json"
+        )
+
+        for (filename in goldenFiles) {
+            val json = loadGoldenSessionFile(filename)
+            val client = ReplayTransportClient.fromGoldenSessionJson(
+                jsonArrayString = json,
+                speedMultiplier = 10.0,
+                loop = true,
+                scope = scope
+            )
+            val repository = SessionRepository(client, scope = scope)
+
+            repository.connect()
+            // Advance time for 2 loops (each session is ~5-10s at 10x speed)
+            testScheduler.advanceTimeBy(5000)
+
+            repository.disconnect()
+            testScheduler.advanceUntilIdle()
+
+            val state = repository.appState.value
+            assertEquals(
+                0L, state.stats.duplicate,
+                "Duplicate count for $filename with loop must be 0, but was ${state.stats.duplicate}"
+            )
+            assertEquals(
+                0L, state.stats.outOfOrder,
+                "Out-of-order count for $filename with loop must be 0, but was ${state.stats.outOfOrder}"
+            )
+            assertEquals(
+                0L, state.stats.malformed,
+                "Malformed count for $filename with loop must be 0, but was ${state.stats.malformed}"
+            )
+        }
+    }
 }
