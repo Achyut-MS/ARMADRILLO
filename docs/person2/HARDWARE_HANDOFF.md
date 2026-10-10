@@ -1,7 +1,15 @@
 # ARMADRILLO Person 2 — Hardware Handoff & Microcontroller Integration Guide
 
 ## 1. Overview & Architecture
-This document provides the authoritative integration specification for the microcontroller, ESP32 bridge, and onboard software engineers interfacing with Person 2's native Android mobile operator console.
+This document provides the authoritative integration specification for the microcontroller, ESP32 bridge, companion computer, and onboard software engineers interfacing with Person 2's native Android mobile operator console.
+
+### 1.1 Gateway / Companion Computer Requirement
+Person 1's dead reckoning localization and mapping engine is implemented in Python (`Mapping/Localization/engine.py`). A bare microcontroller (such as an ESP32, STM32, or Arduino) cannot run the full Python runtime or json schema validation pipeline directly.
+
+Therefore, the onboard robot hardware architecture **requires an onboard companion computer / edge gateway** (e.g., Raspberry Pi Compute Module, Jetson Nano, or equivalent embedded Linux SBC) to perform the following core responsibilities:
+1. **Execute Localization Engine**: Host and run Person 1's Python dead reckoning mapping engine, processing raw wheel encoder ticks and IMU data.
+2. **Multiplex Streams onto Single Inbound Link**: Ingest `state` fixes from the dead reckoning engine, `landmark_applied` events, ML `hazard` detections, and hardware `telemetry` readings, serializing and merging them into the unified single-carrier JSON lines socket stream consumed by the mobile app.
+3. **Route Inbound Commands**: Ingest outbound command packets (`FORWARD`, `REVERSE`, `LEFT`, `RIGHT`, `STOP`, `ESTOP`, `LANDMARK_SET`) from the mobile app, acknowledge/log them, and route motor actuation signals down to the real-time microcontroller (MCU) via low-latency UART / SPI / CAN / PWM.
 
 ---
 
@@ -129,6 +137,14 @@ All commands emitted from the mobile app follow the format:
 3. **Delivery Feedback ("ESTOP NOT DELIVERED")**: If the link is disconnected or socket send operations fail while ESTOP is latched, the app displays a prominent pulsing `ESTOP NOT DELIVERED` banner to warn the operator that the stop packet could not be verified over the network.
 4. **Hardware Execution**: The microcontroller/companion computer must prioritize `ESTOP` packet reception in an ISR or high-priority task. Once received, motor power must be killed in hardware/PWM within $< 20\text{ ms}$.
 
+### 4.3 Robot-Side Motion Watchdog Requirement
+* **Autonomous Fail-Safe**: The robot microcontroller and motor driver firmware **MUST** implement a hardware/software motion watchdog timer (recommended threshold: **$250\text{ ms}$**).
+* **Watchdog Rule**: In the default `RepeatedKeepAlive` driving strategy, the app emits motion command pulses continuously at 10 Hz (every 100ms). If the robot ceases receiving motion command packets for $> 250\text{ ms}$ (due to Wi-Fi disconnect, packet loss, app suspension, or socket stall), the robot must **autonomously halt all drive motors immediately**. The robot must NEVER continue moving blindly on stale commands.
+
+### 4.4 Physical Kill Switch Recommendation (Safety Disclaimer)
+* **Non-Safety-Rated Notice**: The mobile application's software ESTOP operates over wireless/TCP network links and is **NOT a safety-rated (SIL / PL) stop mechanism**. Network latency, socket buffer stalls, or RF interference can delay packet arrival.
+* **Physical Kill Switch Recommendation**: The physical robot crawler hardware **MUST** incorporate a hardwired physical emergency kill switch / power interrupter on the chassis or umbilical tether that physically cuts power to all drive actuators and hazardous loads independently of software state.
+
 ---
 
 ## 5. Sequence & Staleness Rules
@@ -179,3 +195,6 @@ Follow these exact steps when integrating real hardware:
 | **Fail-Safe Control** | Link drop stops command emission and displays `CONTROL LOST` | **VERIFIED** (Tested on disconnect) |
 | **Camera Feed Seam** | Placeholder panel with proposed HTTP stream endpoint | **READY** (Documented in proposals) |
 | **Debris Assist Seam** | ML recommendation panel with manual actuation disabled | **READY** (Documented in proposals) |
+| **Companion Computer** | Linux SBC (RPi/Jetson) running Python engine & stream multiplexer | **SPECIFIED** (Section 1.1) |
+| **Motion Watchdog** | Robot halts autonomously if keep-alives stop for $> 250\text{ ms}$ | **REQUIRED** (Section 4.3) |
+| **Physical Kill Switch** | Hardwired chassis / tether power interrupter (App ESTOP is non-SIL) | **RECOMMENDED** (Section 4.4) |
