@@ -44,6 +44,8 @@ class ReplayTransportClient(
     private var pauseSignal: CompletableDeferred<Unit>? = null
 
     val isPaused: Boolean get() = isPausedInternal
+    var isFinished: Boolean = false
+        private set
     var onLoopRestart: (() -> Unit)? = null
 
     init {
@@ -64,6 +66,7 @@ class ReplayTransportClient(
 
     override suspend fun connect() {
         disconnect()
+        isFinished = false
         _linkEvents.value = LinkEvent.Connecting
         _linkEvents.value = LinkEvent.Connected
         startReplayLoop()
@@ -95,6 +98,7 @@ class ReplayTransportClient(
 
     fun seekToStart() {
         currentIndex = 0
+        isFinished = false
         _inboundPackets.tryEmit("__SESSION_RESET__")
         onLoopRestart?.invoke()
     }
@@ -171,6 +175,9 @@ class ReplayTransportClient(
                         onLoopRestart?.invoke()
                     }
                 } while (loop && isActive)
+                if (!loop && isActive) {
+                    isFinished = true
+                }
             } catch (e: CancellationException) {
                 // Normal job cancellation
             } catch (e: Exception) {

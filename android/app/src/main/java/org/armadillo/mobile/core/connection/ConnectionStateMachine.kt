@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.update
 import org.armadillo.mobile.core.model.StatePacket
 import org.armadillo.mobile.core.session.SessionRepository
 import org.armadillo.mobile.core.transport.LinkEvent
+import org.armadillo.mobile.core.transport.ReplayTransportClient
 import org.armadillo.mobile.core.transport.TransportClient
 import kotlin.math.min
 
@@ -15,7 +16,8 @@ enum class ConnectionState {
     DISCONNECTED,
     CONNECTING,
     CONNECTED,
-    STALE
+    STALE,
+    REPLAY_FINISHED
 }
 
 class ConnectionStateMachine(
@@ -173,6 +175,17 @@ class ConnectionStateMachine(
     fun checkStaleness() {
         checkAlertTimeouts()
 
+        val isReplay = transportClient is ReplayTransportClient
+        val isReplayFinished = isReplay && (transportClient as ReplayTransportClient).isFinished
+
+        if (isReplayFinished) {
+            if (_connectionState.value != ConnectionState.REPLAY_FINISHED) {
+                _connectionState.value = ConnectionState.REPLAY_FINISHED
+                removeAlertsOfType<SystemAlert.StalePosition>()
+            }
+            return
+        }
+
         val currentConn = _connectionState.value
         if (currentConn == ConnectionState.CONNECTED) {
             val age = ageOfLastFixMs
@@ -180,7 +193,7 @@ class ConnectionStateMachine(
                 _connectionState.value = ConnectionState.STALE
                 addAlert(SystemAlert.StalePosition(ageMs = age, timestampMs = clock()))
             }
-        } else if (currentConn == ConnectionState.STALE) {
+        } else if (currentConn == ConnectionState.STALE || currentConn == ConnectionState.REPLAY_FINISHED) {
             val age = ageOfLastFixMs
             if (age <= staleTimeoutMs && lastStatePacketReceivedTimeMs != null) {
                 _connectionState.value = ConnectionState.CONNECTED

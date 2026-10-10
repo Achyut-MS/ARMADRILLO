@@ -295,12 +295,16 @@ class ConnectionStateMachineTest {
                 "LinkLost alert must NOT be auto-dismissed while still disconnected"
             )
 
-            // 3. Reconnect and trigger Stale alert
+            // 3. Reconnect with stall fault and trigger Stale alert
+            client.faultConfig = FaultSimulationConfig(stallAtIndex = 0)
             client.connect()
             scope.advanceTimeBy(10)
             fakeTime += 2000L
             stateMachine.checkStaleness()
-            assertTrue(stateMachine.alerts.value.any { it is SystemAlert.StalePosition })
+            assertTrue(
+                stateMachine.alerts.value.any { it is SystemAlert.StalePosition },
+                "Expected StalePosition alert on stall fault"
+            )
 
             // Advance clock by 30 seconds -> StalePosition must NOT auto-dismiss while still stale
             fakeTime += 30000L
@@ -308,6 +312,56 @@ class ConnectionStateMachineTest {
             assertTrue(
                 stateMachine.alerts.value.any { it is SystemAlert.StalePosition },
                 "StalePosition alert must NOT be auto-dismissed while still stale"
+            )
+        } finally {
+            stateMachine.stop()
+            client.disconnect()
+        }
+    }
+
+    @Test
+    fun testReplayEndFlagsReplayFinishedWithoutStaleAlert() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(testDispatcher)
+
+        var fakeTime = 1000L
+        val packets = listOf(
+            """{"v":1,"type":"state","sequence":0,"timestamp_ms":100,"position":{"x_m":0.0,"y_m":0.0},"heading_deg":0.0,"distance_m":0.0}""",
+            """{"v":1,"type":"state","sequence":1,"timestamp_ms":200,"position":{"x_m":0.1,"y_m":0.0},"heading_deg":0.0,"distance_m":0.1}"""
+        )
+
+        val client = ReplayTransportClient(
+            packets = packets,
+            speedMultiplier = 0.0,
+            loop = false,
+            scope = scope
+        )
+        val repo = SessionRepository(client, scope = scope)
+        val stateMachine = ConnectionStateMachine(
+            transportClient = client,
+            sessionRepository = repo,
+            staleTimeoutMs = 1500L,
+            enableTicker = false,
+            autoReconnectEnabled = false,
+            clock = { fakeTime },
+            scope = scope
+        )
+
+        try {
+            client.connect()
+            scope.advanceTimeBy(100)
+            assertEquals(ConnectionState.CONNECTED, stateMachine.connectionState.value)
+            assertTrue(client.isFinished)
+
+            // Advance time past stale timeout (e.g. 5 seconds after replay ends)
+            fakeTime += 5000L
+            stateMachine.checkStaleness()
+
+            // State must be REPLAY_FINISHED, NOT STALE
+            assertEquals(ConnectionState.REPLAY_FINISHED, stateMachine.connectionState.value)
+            assertFalse(
+                stateMachine.alerts.value.any { it is SystemAlert.StalePosition },
+                "Replay finish must NOT trigger StalePosition alert"
             )
         } finally {
             stateMachine.stop()

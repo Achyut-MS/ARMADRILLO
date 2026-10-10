@@ -52,6 +52,7 @@ fun ConnectionBanner(
         ConnectionState.STALE -> StatusAmber to "STALE"
         ConnectionState.CONNECTING -> StatusCyan to "CONNECTING"
         ConnectionState.DISCONNECTED -> StatusRed to "DISCONNECTED"
+        ConnectionState.REPLAY_FINISHED -> StatusCyan to "REPLAY FINISHED"
     }
 
     val animatedColor by animateColorAsState(targetValue = statusColor, label = "banner_status_color")
@@ -100,8 +101,9 @@ fun ConnectionBanner(
             }
 
             // Fix Age Display
-            if (connectionState == ConnectionState.CONNECTED || connectionState == ConnectionState.STALE) {
+            if (connectionState == ConnectionState.CONNECTED || connectionState == ConnectionState.STALE || connectionState == ConnectionState.REPLAY_FINISHED) {
                 val ageText = when {
+                    connectionState == ConnectionState.REPLAY_FINISHED -> "Complete"
                     fixAgeMs == null -> "Fix: --"
                     fixAgeMs < 1000 -> "Fix: ${fixAgeMs}ms"
                     else -> "Fix: ${"%.1f".format(fixAgeMs / 1000.0)}s"
