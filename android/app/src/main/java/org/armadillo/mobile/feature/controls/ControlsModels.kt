@@ -1,5 +1,6 @@
 package org.armadillo.mobile.feature.controls
 
+import org.armadillo.mobile.core.control.EstopDeliveryStatus
 import org.armadillo.mobile.core.control.MotionState
 import org.armadillo.mobile.core.model.CommandType
 
@@ -11,7 +12,9 @@ data class DrivePadState(
 
 data class EstopButtonState(
     val isLatched: Boolean = false,
-    val isAlwaysVisible: Boolean = true
+    val isAlwaysVisible: Boolean = true,
+    val deliveryStatus: EstopDeliveryStatus = EstopDeliveryStatus.IDLE,
+    val isNotDelivered: Boolean = false
 )
 
 data class LandmarkButtonState(

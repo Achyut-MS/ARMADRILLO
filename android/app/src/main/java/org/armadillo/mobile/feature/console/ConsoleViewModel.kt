@@ -94,10 +94,11 @@ class ConsoleViewModel(
         scope.launch {
             combine(
                 commandDispatcher.motionState,
-                commandDispatcher.pendingLandmarks
-            ) { mState, pLandmarks ->
-                Pair(mState, pLandmarks)
-            }.collect { (mState, pLandmarks) ->
+                commandDispatcher.pendingLandmarks,
+                commandDispatcher.estopDeliveryStatus
+            ) { mState, pLandmarks, deliveryStatus ->
+                Triple(mState, pLandmarks, deliveryStatus)
+            }.collect { (mState, pLandmarks, deliveryStatus) ->
                 val activeCmd = if (mState is MotionState.Driving) mState.command else null
                 val isControlLost = mState is MotionState.ControlLost
                 val isEstopLatched = mState is MotionState.EstopLatched
@@ -110,7 +111,9 @@ class ConsoleViewModel(
                     ),
                     estop = EstopButtonState(
                         isLatched = isEstopLatched,
-                        isAlwaysVisible = true
+                        isAlwaysVisible = true,
+                        deliveryStatus = deliveryStatus,
+                        isNotDelivered = deliveryStatus == EstopDeliveryStatus.NOT_DELIVERED
                     ),
                     landmark = LandmarkButtonState(
                         availableLandmarks = commandDispatcher.landmarkSource.getAvailableLandmarkIds(),
@@ -146,6 +149,10 @@ class ConsoleViewModel(
 
     suspend fun triggerEstop() {
         commandDispatcher.sendEstop()
+    }
+
+    suspend fun clearEstop(confirmed: Boolean = true): Boolean {
+        return commandDispatcher.clearEstopLatch(confirmed)
     }
 
     suspend fun resetEstop() {

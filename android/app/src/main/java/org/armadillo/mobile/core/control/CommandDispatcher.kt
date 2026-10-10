@@ -9,6 +9,12 @@ import org.armadillo.mobile.core.model.CommandType
 import org.armadillo.mobile.core.transport.LinkEvent
 import org.armadillo.mobile.core.transport.TransportClient
 
+enum class EstopDeliveryStatus {
+    IDLE,
+    DELIVERING,
+    NOT_DELIVERED
+}
+
 class CommandDispatcher(
     val transportClient: TransportClient,
     val emitter: CommandEmitter = CommandEmitter(transportClient),
@@ -20,10 +26,14 @@ class CommandDispatcher(
     private val _motionState = MutableStateFlow<MotionState>(MotionState.Idle)
     val motionState: StateFlow<MotionState> = _motionState.asStateFlow()
 
+    private val _estopDeliveryStatus = MutableStateFlow(EstopDeliveryStatus.IDLE)
+    val estopDeliveryStatus: StateFlow<EstopDeliveryStatus> = _estopDeliveryStatus.asStateFlow()
+
     private val _pendingLandmarks = MutableStateFlow<Set<String>>(emptySet())
     val pendingLandmarks: StateFlow<Set<String>> = _pendingLandmarks.asStateFlow()
 
     private var estopBurstJob: Job? = null
+    private var isLinkActive = false
 
     init {
         scope.launch {
@@ -34,11 +44,24 @@ class CommandDispatcher(
     }
 
     private suspend fun handleLinkEvent(event: LinkEvent) {
-        if (event is LinkEvent.Disconnected || event is LinkEvent.Error) {
-            if (_motionState.value is MotionState.Driving) {
-                motionStrategy.stop(emitter)
-                _motionState.value = MotionState.ControlLost
+        when (event) {
+            is LinkEvent.Connected -> {
+                isLinkActive = true
+                if (_motionState.value is MotionState.EstopLatched) {
+                    _estopDeliveryStatus.value = EstopDeliveryStatus.DELIVERING
+                }
             }
+            is LinkEvent.Disconnected, is LinkEvent.Error -> {
+                isLinkActive = false
+                if (_motionState.value is MotionState.Driving) {
+                    motionStrategy.stop(emitter)
+                    _motionState.value = MotionState.ControlLost
+                }
+                if (_motionState.value is MotionState.EstopLatched) {
+                    _estopDeliveryStatus.value = EstopDeliveryStatus.NOT_DELIVERED
+                }
+            }
+            else -> {}
         }
     }
 
@@ -63,30 +86,65 @@ class CommandDispatcher(
     }
 
     suspend fun sendEstop(): CommandPacket {
-        // 1. Immediately cancel any motion and latch ESTOP
+        // 1. Immediately cancel any active motion and latch ESTOP
         motionStrategy.stop(emitter)
         _motionState.value = MotionState.EstopLatched
 
-        // 2. Emit ESTOP immediately (bypasses all queues)
-        val immediatePacket = emitter.emit(CommandType.ESTOP)
+        // Update delivery status based on current link state
+        if (!isLinkActive) {
+            _estopDeliveryStatus.value = EstopDeliveryStatus.NOT_DELIVERED
+        } else {
+            _estopDeliveryStatus.value = EstopDeliveryStatus.DELIVERING
+        }
 
-        // 3. Start high frequency burst (20Hz / 50ms) per spec until reset
+        // 2. Emit ESTOP immediately (bypasses all normal queues)
+        val immediatePacket = try {
+            val packet = emitter.emit(CommandType.ESTOP)
+            if (isLinkActive) {
+                _estopDeliveryStatus.value = EstopDeliveryStatus.DELIVERING
+            }
+            packet
+        } catch (_: Exception) {
+            _estopDeliveryStatus.value = EstopDeliveryStatus.NOT_DELIVERED
+            CommandPacket(v = 1, sequence = -1, timestamp_ms = System.currentTimeMillis(), command = CommandType.ESTOP)
+        }
+
+        // 3. Start high-frequency burst (20Hz / 50ms) per spec until explicitly cleared
         estopBurstJob?.cancel()
         estopBurstJob = scope.launch {
             while (isActive) {
                 delay(50L)
-                emitter.emit(CommandType.ESTOP)
+                try {
+                    emitter.emit(CommandType.ESTOP)
+                    if (isLinkActive) {
+                        _estopDeliveryStatus.value = EstopDeliveryStatus.DELIVERING
+                    }
+                } catch (_: Exception) {
+                    _estopDeliveryStatus.value = EstopDeliveryStatus.NOT_DELIVERED
+                }
             }
         }
 
         return immediatePacket
     }
 
-    suspend fun resetEstop() {
+    /**
+     * Clears the ESTOP latch only after explicit operator confirmation.
+     */
+    suspend fun clearEstopLatch(confirmed: Boolean): Boolean {
+        if (!confirmed) return false
         estopBurstJob?.cancelAndJoin()
         estopBurstJob = null
         _motionState.value = MotionState.Idle
-        emitter.emit(CommandType.STOP)
+        _estopDeliveryStatus.value = EstopDeliveryStatus.IDLE
+        try {
+            emitter.emit(CommandType.STOP)
+        } catch (_: Exception) {}
+        return true
+    }
+
+    suspend fun resetEstop() {
+        clearEstopLatch(confirmed = true)
     }
 
     suspend fun sendLandmarkSet(landmarkId: String): CommandPacket? {

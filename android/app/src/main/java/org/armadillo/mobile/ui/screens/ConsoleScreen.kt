@@ -62,6 +62,7 @@ fun ConsoleScreen(
     onDirectionRelease: () -> Unit,
     onStopClick: () -> Unit,
     onEstopClick: () -> Unit,
+    onClearEstopClick: () -> Unit = {},
     onLandmarkClick: () -> Unit,
     onSessionSelected: (String) -> Unit,
     onSpeedChanged: (Double) -> Unit,
@@ -127,6 +128,7 @@ fun ConsoleScreen(
                             onDirectionRelease = onDirectionRelease,
                             onStopClick = onStopClick,
                             onEstopClick = onEstopClick,
+                            onClearEstopClick = onClearEstopClick,
                             onLandmarkClick = onLandmarkClick
                         )
                     } else {
@@ -137,6 +139,7 @@ fun ConsoleScreen(
                             onDirectionRelease = onDirectionRelease,
                             onStopClick = onStopClick,
                             onEstopClick = onEstopClick,
+                            onClearEstopClick = onClearEstopClick,
                             onLandmarkClick = onLandmarkClick
                         )
                     }
@@ -173,6 +176,7 @@ private fun PortraitConsoleLayout(
     onDirectionRelease: () -> Unit,
     onStopClick: () -> Unit,
     onEstopClick: () -> Unit,
+    onClearEstopClick: () -> Unit,
     onLandmarkClick: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -220,7 +224,10 @@ private fun PortraitConsoleLayout(
         ) {
             // ESTOP Button (Prominent)
             EstopButton(
-                onClick = onEstopClick,
+                isLatched = uiState.controls.estop.isLatched,
+                isNotDelivered = uiState.controls.estop.isNotDelivered,
+                onTriggerEstop = onEstopClick,
+                onClearConfirmed = onClearEstopClick,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -277,6 +284,7 @@ private fun LandscapeConsoleLayout(
     onDirectionRelease: () -> Unit,
     onStopClick: () -> Unit,
     onEstopClick: () -> Unit,
+    onClearEstopClick: () -> Unit,
     onLandmarkClick: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -326,7 +334,10 @@ private fun LandscapeConsoleLayout(
         ) {
             // ESTOP Button
             EstopButton(
-                onClick = onEstopClick,
+                isLatched = uiState.controls.estop.isLatched,
+                isNotDelivered = uiState.controls.estop.isNotDelivered,
+                onTriggerEstop = onEstopClick,
+                onClearConfirmed = onClearEstopClick,
                 modifier = Modifier.fillMaxWidth()
             )
 

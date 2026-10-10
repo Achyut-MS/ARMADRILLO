@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.armadillo.mobile.ui.theme.AccentCyan
 import org.armadillo.mobile.ui.theme.AccentPurple
+import org.armadillo.mobile.ui.theme.DarkBackground
 import org.armadillo.mobile.ui.theme.DarkBorder
 import org.armadillo.mobile.ui.theme.DarkCard
 import org.armadillo.mobile.ui.theme.DarkSurface
@@ -69,21 +70,51 @@ enum class DriveDirection {
 
 @Composable
 fun EstopButton(
-    onClick: () -> Unit,
+    isLatched: Boolean = false,
+    isNotDelivered: Boolean = false,
+    onTriggerEstop: () -> Unit = {},
+    onClearConfirmed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showClearDialog by remember { mutableStateOf(false) }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "estop_warning_pulse")
+    val warningAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.6f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(400),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "warning_pulse_alpha"
+    )
+
     Button(
-        onClick = onClick,
+        onClick = {
+            if (isLatched) {
+                showClearDialog = true
+            } else {
+                onTriggerEstop()
+            }
+        },
         colors = ButtonDefaults.buttonColors(
-            containerColor = EstopRed,
+            containerColor = when {
+                isNotDelivered -> Color(0xFFD50000)
+                isLatched -> Color(0xFFB71C1C)
+                else -> EstopRed
+            },
             contentColor = Color.White
         ),
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(2.dp, Color(0xFFFF8A80)),
+        border = BorderStroke(
+            2.dp,
+            if (isNotDelivered) StatusAmber else Color(0xFFFF8A80)
+        ),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp, pressedElevation = 2.dp),
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
+            .alpha(if (isNotDelivered) warningAlpha else 1f)
             .testTag("btn_estop")
     ) {
         Row(
@@ -97,14 +128,63 @@ fun EstopButton(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "EMERGENCY STOP",
+                text = when {
+                    isNotDelivered -> "ESTOP NOT DELIVERED (LINK DOWN)"
+                    isLatched -> "ESTOP ENGAGED - CLICK TO CLEAR"
+                    else -> "EMERGENCY STOP"
+                },
                 style = MaterialTheme.typography.headlineMedium.copy(
                     fontWeight = FontWeight.Black,
-                    letterSpacing = 1.5.sp,
+                    letterSpacing = if (isNotDelivered) 0.5.sp else 1.5.sp,
+                    fontSize = if (isNotDelivered) 14.sp else 18.sp,
                     color = Color.White
                 )
             )
         }
+    }
+
+    if (showClearDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = {
+                Text(
+                    text = "Clear Emergency Stop?",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                )
+            },
+            text = {
+                Text(
+                    text = "Confirm that the crawler and physical environment are safe before clearing the ESTOP latch and restoring drive controls.",
+                    style = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary)
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showClearDialog = false
+                        onClearConfirmed()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = DarkBackground),
+                    modifier = Modifier.testTag("btn_confirm_clear_estop")
+                ) {
+                    Text("CONFIRM CLEAR", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                Button(
+                    onClick = { showClearDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkSurface, contentColor = TextPrimary),
+                    modifier = Modifier.testTag("btn_cancel_clear_estop")
+                ) {
+                    Text("CANCEL")
+                }
+            },
+            containerColor = DarkCard,
+            shape = RoundedCornerShape(12.dp)
+        )
     }
 }
 

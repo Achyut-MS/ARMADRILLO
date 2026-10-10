@@ -187,11 +187,41 @@ class CommandDispatcherTest {
         val countAfter = mockTransport.sentPackets.filter { it.command == CommandType.ESTOP }.size
         assertTrue(countAfter >= countBefore + 2)
 
-        // Reset ESTOP
-        dispatcher.resetEstop()
+        // Confirm clear ESTOP latch
+        assertFalse(dispatcher.clearEstopLatch(confirmed = false))
+        assertEquals(MotionState.EstopLatched, dispatcher.motionState.value)
+
+        assertTrue(dispatcher.clearEstopLatch(confirmed = true))
         scope.advanceTimeBy(1)
         assertEquals(MotionState.Idle, dispatcher.motionState.value)
+        assertEquals(EstopDeliveryStatus.IDLE, dispatcher.estopDeliveryStatus.value)
         assertEquals(CommandType.STOP, mockTransport.sentPackets.last().command)
+    }
+
+    @Test
+    fun testEstopNotDeliveredWhenLinkDownOrSendFails() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(testDispatcher)
+
+        val mockTransport = MockTransportClient()
+        mockTransport._linkEvents.value = LinkEvent.Disconnected("Connection down")
+        val dispatcher = CommandDispatcher(
+            transportClient = mockTransport,
+            scope = scope
+        )
+        scope.advanceTimeBy(1)
+
+        // Trigger ESTOP while disconnected
+        dispatcher.sendEstop()
+        scope.advanceTimeBy(1)
+
+        assertEquals(MotionState.EstopLatched, dispatcher.motionState.value)
+        assertEquals(EstopDeliveryStatus.NOT_DELIVERED, dispatcher.estopDeliveryStatus.value)
+
+        // Clear latch
+        dispatcher.clearEstopLatch(confirmed = true)
+        scope.advanceTimeBy(1)
+        assertEquals(EstopDeliveryStatus.IDLE, dispatcher.estopDeliveryStatus.value)
     }
 
     @Test

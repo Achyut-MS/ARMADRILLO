@@ -122,12 +122,12 @@ All commands emitted from the mobile app follow the format:
 | `STOP` | Stop drive motors immediately. |
 | `ESTOP` | **EMERGENCY STOP**: Cut all motor power instantly, latch safety state, acknowledge immediately. |
 | `LANDMARK_SET` | Inform robot localization engine that a landmark anchor has been reached. |
-| `DEBRIS_ACTUATE`| Trigger debris removal actuator (only if manual operator confirm is implemented). |
 
 ### 4.2 Emergency Stop (ESTOP) Critical Rules
-1. `ESTOP` bypasses all queues and is emitted at 20 Hz (every 50ms) by the mobile app.
-2. The microcontroller must prioritize `ESTOP` packet reception in an ISR or high-priority task.
-3. Once received, motor power must be killed in hardware/PWM within $< 20\text{ ms}$.
+1. **Immediate & Repeated Burst**: `ESTOP` bypasses all queues and motion strategies, is sent immediately, and is repeated at 20 Hz (every 50ms) by the mobile app until the latch is cleared.
+2. **Latch-Clear Behavior**: ESTOP latches the app in an emergency stop state. To resume driving, the operator must explicitly trigger "CLEAR LATCH" and confirm via a safety confirmation dialog ("Clear Emergency Stop?").
+3. **Delivery Feedback ("ESTOP NOT DELIVERED")**: If the link is disconnected or socket send operations fail while ESTOP is latched, the app displays a prominent pulsing `ESTOP NOT DELIVERED` banner to warn the operator that the stop packet could not be verified over the network.
+4. **Hardware Execution**: The microcontroller/companion computer must prioritize `ESTOP` packet reception in an ISR or high-priority task. Once received, motor power must be killed in hardware/PWM within $< 20\text{ ms}$.
 
 ---
 

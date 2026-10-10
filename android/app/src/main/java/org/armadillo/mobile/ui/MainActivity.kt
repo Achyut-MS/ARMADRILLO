@@ -132,6 +132,11 @@ class MainActivity : ComponentActivity() {
                             viewModel.triggerEstop()
                         }
                     },
+                    onClearEstopClick = {
+                        scope.launch {
+                            viewModel.clearEstop(confirmed = true)
+                        }
+                    },
                     onLandmarkClick = {
                         scope.launch {
                             viewModel.sendLandmark("LM_${System.currentTimeMillis() % 1000}")
