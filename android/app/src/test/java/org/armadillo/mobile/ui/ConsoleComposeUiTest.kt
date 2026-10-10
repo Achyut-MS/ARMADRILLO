@@ -152,4 +152,67 @@ class ConsoleComposeUiTest {
         composeTestRule.onNodeWithTag("hazard_list_panel").assertExists()
         composeTestRule.onNodeWithTag("packet_stats_panel").assertExists()
     }
+
+    @Test
+    fun mapNode_hasGuaranteedNonZeroHeight_inPortrait() {
+        val uiState = ConsoleUiState()
+        composeTestRule.setContent {
+            ArmadilloTheme {
+                ConsoleScreen(
+                    uiState = uiState,
+                    gestureController = MapGestureController(),
+                    onDirectionPress = {},
+                    onDirectionRelease = {},
+                    onStopClick = {},
+                    onEstopClick = {},
+                    onLandmarkClick = {},
+                    onSessionSelected = {},
+                    onSpeedChanged = {},
+                    onPauseToggle = {},
+                    onResetReplay = {},
+                    onFaultToggle = { _, _, _, _ -> },
+                    onSaveSettings = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        val mapNode = composeTestRule.onNodeWithTag("map_canvas_container")
+        mapNode.assertExists()
+        val height = mapNode.fetchSemanticsNode().size.height
+        assertTrue(height > 0, "Map node must have height > 0 in portrait, but was $height")
+        composeTestRule.onNodeWithTag("pinned_bottom_controls").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "land")
+    fun mapNode_hasNonZeroHeight_inLandscape() {
+        val uiState = ConsoleUiState()
+        composeTestRule.setContent {
+            ArmadilloTheme {
+                ConsoleScreen(
+                    uiState = uiState,
+                    gestureController = MapGestureController(),
+                    onDirectionPress = {},
+                    onDirectionRelease = {},
+                    onStopClick = {},
+                    onEstopClick = {},
+                    onLandmarkClick = {},
+                    onSessionSelected = {},
+                    onSpeedChanged = {},
+                    onPauseToggle = {},
+                    onResetReplay = {},
+                    onFaultToggle = { _, _, _, _ -> },
+                    onSaveSettings = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        val mapNode = composeTestRule.onNodeWithTag("map_canvas_container")
+        mapNode.assertExists()
+        val height = mapNode.fetchSemanticsNode().size.height
+        assertTrue(height > 0, "Map node must have height > 0 in landscape, but was $height")
+        composeTestRule.onNodeWithTag("landscape_console_layout").assertExists()
+    }
 }

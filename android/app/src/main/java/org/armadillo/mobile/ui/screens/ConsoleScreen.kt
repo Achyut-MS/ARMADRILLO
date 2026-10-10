@@ -181,32 +181,21 @@ private fun PortraitConsoleLayout(
     onLandmarkClick: () -> Unit
 ) {
     val scrollState = rememberScrollState()
+    val configuration = LocalConfiguration.current
+    val screenHeight = configuration.screenHeightDp.dp
+    val guaranteedMapHeight = maxOf(screenHeight * 0.40f, 280.dp)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("portrait_console_layout")
     ) {
-        // Connection Banner & Alerts
-        ConnectionBanner(
-            connectionState = uiState.connectionState,
-            fixAgeMs = uiState.fixAgeMs,
-            transportName = uiState.transportName
-        )
-
-        if (uiState.alerts.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            AlertsBar(alerts = uiState.alerts)
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // 2D Map (Weighted top half)
+        // 1. Guaranteed height 2D Map at the top (~40% screen height, min 280dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .height(guaranteedMapHeight)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             MapCanvas(
                 renderModel = uiState.mapRenderModel,
@@ -215,56 +204,37 @@ private fun PortraitConsoleLayout(
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Lower Control Area
+        // 2. Scrollable Middle Area: Connection Banner, Alerts, Telemetry, Video, Hazards, Packet Stats
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f)
                 .verticalScroll(scrollState)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
-            // ESTOP Button (Prominent)
-            EstopButton(
-                isLatched = uiState.controls.estop.isLatched,
-                isNotDelivered = uiState.controls.estop.isNotDelivered,
-                onTriggerEstop = onEstopClick,
-                onClearConfirmed = onClearEstopClick,
-                modifier = Modifier.fillMaxWidth()
+            // Connection Banner & Alerts
+            ConnectionBanner(
+                connectionState = uiState.connectionState,
+                fixAgeMs = uiState.fixAgeMs,
+                transportName = uiState.transportName
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                // Drive Pad
-                DrivePad(
-                    onDirectionPress = onDirectionPress,
-                    onDirectionRelease = onDirectionRelease,
-                    onStopClick = onStopClick,
-                    modifier = Modifier.weight(1f)
-                )
-
-                // Landmark Button
-                Column(modifier = Modifier.weight(1f)) {
-                    LandmarkButton(
-                        isPending = uiState.controls.landmark.isPending,
-                        onClick = onLandmarkClick
-                    )
-                }
+            if (uiState.alerts.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                AlertsBar(alerts = uiState.alerts)
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Telemetry Cards
             TelemetryPanel(model = uiState.telemetry)
 
+            Spacer(modifier = Modifier.height(6.dp))
+
             // Live Camera Feed (MJPEG)
             CameraFeedPanel(videoSource = uiState.videoSource)
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Hazard List
             HazardListPanel(
@@ -272,10 +242,60 @@ private fun PortraitConsoleLayout(
                 onHazardClick = {}
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Packet Stats
             PacketStatsPanel(stats = uiState.packetStats)
+
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        // 3. Pinned Bottom Bar: ESTOP and Drive Pad + Landmark (Always Visible, Never Overlapping Map)
+        Surface(
+            color = DarkSurface,
+            border = BorderStroke(1.dp, DarkBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("pinned_bottom_controls")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                // ESTOP Button (Prominent)
+                EstopButton(
+                    isLatched = uiState.controls.estop.isLatched,
+                    isNotDelivered = uiState.controls.estop.isNotDelivered,
+                    onTriggerEstop = onEstopClick,
+                    onClearConfirmed = onClearEstopClick,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    // Drive Pad
+                    DrivePad(
+                        onDirectionPress = onDirectionPress,
+                        onDirectionRelease = onDirectionRelease,
+                        onStopClick = onStopClick,
+                        modifier = Modifier.weight(1.1f)
+                    )
+
+                    // Landmark Button
+                    Column(modifier = Modifier.weight(0.9f)) {
+                        LandmarkButton(
+                            isPending = uiState.controls.landmark.isPending,
+                            onClick = onLandmarkClick
+                        )
+                    }
+                }
+            }
         }
     }
 }
