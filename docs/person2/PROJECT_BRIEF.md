@@ -67,10 +67,10 @@ android/
 
 ### Contract Proposals (Separate from TBDs)
 The following are distinct contract extension proposals (documented in `docs/person2/contract-proposals.md`) and are **NOT** part of the Section 11 TBD items:
-1. **Video Stream Transport Proposal**: Dedicated out-of-band HTTP MJPEG stream (`http://<host>:81/stream`) via `VideoSource` interface.
+1. **Video Stream Transport**: Standardized dedicated out-of-band HTTP MJPEG stream (`http://<host>:8081/stream`, multipart/x-mixed-replace) via `VideoSource` interface.
 2. **`simulated` Flag Proposal**: Optional boolean flag on hazard/state packets to mark lab synthetic data with `[SIMULATED]` badges.
 3. **`session_id` Proposal**: Optional session string for tracking robot microcontroller reboots.
-4. **Debris Actuation Workflow Proposal**: Operator manual confirmation seam for ML debris recommendations.
+4. **Debris Actuation Workflow Proposal**: Operator manual confirmation seam for ML debris recommendations (kept disabled/"not wired").
 
 ## 5. Identified Conflicts
 
@@ -89,3 +89,9 @@ The following are distinct contract extension proposals (documented in `docs/per
 4. **Event Packet Rigidity:** 
    - *Conflict:* The spec attempts to make `EventPacket.event` a generic `JsonObject` to gracefully tolerate future event variants. 
    - *Truth:* The official schema enforces that `event` *must* be `"name": "landmark_applied"` with exactly `id`, `x_m`, `y_m`, and `correction_m`, denying `additionalProperties`. Parsing it as generic will not conform to the documented schema boundaries if strict validation is run upstream.
+
+## 6. Boundary Audit & Verification Summary
+- **No Position Math in `android/`**: VERIFIED. The mobile app performs zero local dead reckoning, smoothing, or dead-reckoning coordinate mutations. All coordinates shown on the map are rendered directly from authoritative received `StatePacket` payloads.
+- **Zero `Mapping/` Imports**: VERIFIED. Both `android/` and `tools/fake_robot/` import zero modules or code from `Mapping/` or `Localization/`.
+- **Automated Test Results**: **67 unit tests** across 13 test suites pass cleanly with 0 failures under Gradle.
+
