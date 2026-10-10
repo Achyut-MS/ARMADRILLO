@@ -1,0 +1,121 @@
+package org.armadillo.mobile.core.session
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.armadillo.mobile.core.model.*
+import org.armadillo.mobile.core.packet.*
+import org.armadillo.mobile.core.transport.LinkEvent
+import org.armadillo.mobile.core.transport.PacketLogger
+import org.armadillo.mobile.core.transport.TransportClient
+
+class SessionRepository(
+    val transportClient: TransportClient,
+    val parser: PacketParser = PacketParser(),
+    val sequenceGate: SequenceGate = SequenceGate(),
+    val logger: PacketLogger? = null,
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+) {
+    private val _appState = MutableStateFlow(AppState(stats = sequenceGate.stats.copy()))
+    val appState: StateFlow<AppState> = _appState.asStateFlow()
+
+    init {
+        scope.launch {
+            transportClient.linkEvents.collect { event ->
+                _appState.update { it.copy(linkEvent = event) }
+            }
+        }
+
+        scope.launch {
+            transportClient.inboundPackets.collect { raw ->
+                processInboundRawPacket(raw)
+            }
+        }
+    }
+
+    private fun processInboundRawPacket(raw: String) {
+        when (val result = parser.parse(raw)) {
+            is ParseResult.MalformedJson -> {
+                sequenceGate.recordMalformed()
+                logger?.logInbound(raw, false, "malformed: ${result.error}")
+                _appState.update { it.copy(stats = sequenceGate.stats.copy()) }
+            }
+            is ParseResult.ProtocolMismatch -> {
+                sequenceGate.recordUnknownVersion()
+                logger?.logInbound(raw, false, "protocol_mismatch: ${result.foundVersion}")
+                _appState.update { it.copy(stats = sequenceGate.stats.copy()) }
+            }
+            is ParseResult.InvalidData -> {
+                sequenceGate.recordMalformed()
+                logger?.logInbound(raw, false, "invalid_data: ${result.error}")
+                _appState.update { it.copy(stats = sequenceGate.stats.copy()) }
+            }
+            is ParseResult.Success -> {
+                val packet = result.packet
+                when (sequenceGate.check(packet.sequence)) {
+                    SequenceGateResult.DUPLICATE -> {
+                        logger?.logInbound(raw, false, "duplicate")
+                        _appState.update { it.copy(stats = sequenceGate.stats.copy()) }
+                    }
+                    SequenceGateResult.OUT_OF_ORDER -> {
+                        logger?.logInbound(raw, false, "out_of_order")
+                        _appState.update { it.copy(stats = sequenceGate.stats.copy()) }
+                    }
+                    SequenceGateResult.ACCEPTED -> {
+                        logger?.logInbound(raw, true)
+                        _appState.update { current ->
+                            when (packet) {
+                                is StatePacket -> current.copy(
+                                    latestState = packet,
+                                    pathPoints = current.pathPoints + packet.position,
+                                    stats = sequenceGate.stats.copy()
+                                )
+                                is EventPacket -> current.copy(
+                                    landmarks = current.landmarks + packet.event,
+                                    stats = sequenceGate.stats.copy()
+                                )
+                                is HazardPacket -> current.copy(
+                                    hazards = current.hazards + packet.hazard,
+                                    stats = sequenceGate.stats.copy()
+                                )
+                                is TelemetryPacket -> current.copy(
+                                    telemetry = current.telemetry + packet.telemetry,
+                                    stats = sequenceGate.stats.copy()
+                                )
+                                is CommandPacket -> current.copy(
+                                    stats = sequenceGate.stats.copy()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun connect() {
+        transportClient.connect()
+    }
+
+    suspend fun disconnect() {
+        transportClient.disconnect()
+    }
+
+    suspend fun sendCommand(commandPacket: CommandPacket): Boolean {
+        logger?.logOutbound(commandPacket)
+        return transportClient.send(commandPacket)
+    }
+
+    fun startNewSession() {
+        sequenceGate.startNewSession()
+        _appState.value = AppState(
+            linkEvent = _appState.value.linkEvent,
+            stats = sequenceGate.stats.copy()
+        )
+    }
+}
