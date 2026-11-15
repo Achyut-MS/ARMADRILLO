@@ -7,6 +7,7 @@ import org.armadillo.mobile.core.connection.ConnectionStateMachine
 import org.armadillo.mobile.core.control.*
 import org.armadillo.mobile.core.math.ViewportState
 import org.armadillo.mobile.core.model.CommandType
+import org.armadillo.mobile.core.model.LandmarkAppliedEvent
 import org.armadillo.mobile.core.model.HazardData
 import org.armadillo.mobile.core.session.SessionRepository
 import org.armadillo.mobile.feature.controls.*
@@ -28,13 +29,13 @@ class ConsoleViewModel(
     val uiState: StateFlow<ConsoleUiState> = _uiState.asStateFlow()
 
     init {
-        // 1. Observe AppState from SessionRepository
+        // 1. Observe AppState from SessionRepository and Viewport changes from MapGestureController
         scope.launch {
-            sessionRepository.appState.collect { appState ->
+            combine(
+                sessionRepository.appState,
+                mapGestureController.viewportFlow
+            ) { appState, viewport ->
                 val latestState = appState.latestState
-                if (latestState != null) {
-                    mapGestureController.onRobotMoved(latestState.position)
-                }
 
                 val connState = connectionStateMachine.connectionState.value
                 val isStale = connState == ConnectionState.STALE
@@ -43,7 +44,7 @@ class ConsoleViewModel(
 
                 val mapModel = MapRenderer.generateRenderModel(
                     appState = appState,
-                    viewport = mapGestureController.viewport,
+                    viewport = viewport,
                     isStale = isStale,
                     positionAgeSec = ageSec,
                     staleTimeoutSec = staleTimeoutSec
@@ -58,6 +59,8 @@ class ConsoleViewModel(
                 val hazardsState = HazardListState(hazards = appState.hazards)
                 val statsState = PacketStatsPanelState(stats = appState.stats)
 
+                Quadruple(mapModel, telemetryState, hazardsState, statsState)
+            }.conflate().collect { (mapModel, telemetryState, hazardsState, statsState) ->
                 _uiState.update { current ->
                     current.copy(
                         map = mapModel,
@@ -67,6 +70,16 @@ class ConsoleViewModel(
                     )
                 }
             }
+        }
+
+        // Keep robot position tracking updated on MapGestureController
+        scope.launch {
+            sessionRepository.appState
+                .mapNotNull { it.latestState?.position }
+                .distinctUntilChanged()
+                .collect { pos ->
+                    mapGestureController.onRobotMoved(pos)
+                }
         }
 
         // 2. Observe ConnectionStateMachine
@@ -142,10 +155,17 @@ class ConsoleViewModel(
     }
 
     suspend fun onDrivePress(command: CommandType) = withContext(Dispatchers.Default) {
+        if (commandDispatcher.motionState.value is MotionState.EstopLatched) return@withContext
         commandDispatcher.onDrivePress(command)
+        if (command != CommandType.STOP && command != CommandType.ESTOP &&
+            sessionRepository.transportClient is org.armadillo.mobile.core.transport.ReplayTransportClient
+        ) {
+            sessionRepository.applyManualMotion(command)
+        }
     }
 
     suspend fun onDriveRelease(command: CommandType) = withContext(Dispatchers.Default) {
+        if (commandDispatcher.motionState.value is MotionState.EstopLatched) return@withContext
         commandDispatcher.onDriveRelease(command)
     }
 
@@ -162,7 +182,21 @@ class ConsoleViewModel(
     }
 
     suspend fun sendLandmark(landmarkId: String) = withContext(Dispatchers.Default) {
-        commandDispatcher.sendLandmarkSet(landmarkId)
+        val latest = sessionRepository.appState.value.latestState ?: return@withContext
+        commandDispatcher.sendLandmarkSet(landmarkId) ?: return@withContext
+        sessionRepository.addLocalLandmark(
+            LandmarkAppliedEvent(
+                name = "Operator landmark",
+                id = landmarkId,
+                x_m = latest.position.x_m,
+                y_m = latest.position.y_m,
+                correction_m = latest.drift_since_anchor_m ?: 0.0
+            )
+        )
+    }
+
+    fun updateReplayState(transform: (ReplayModeState) -> ReplayModeState) {
+        _uiState.update { current -> current.copy(replayMode = transform(current.replayMode)) }
     }
 
     fun centerOnHazard(hazard: HazardData) {
@@ -236,3 +270,5 @@ class ConsoleViewModel(
         }
     }
 }
+
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

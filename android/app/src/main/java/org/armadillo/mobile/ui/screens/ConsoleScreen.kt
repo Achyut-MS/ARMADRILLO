@@ -284,6 +284,7 @@ private fun PortraitConsoleLayout(
                         onDirectionPress = onDirectionPress,
                         onDirectionRelease = onDirectionRelease,
                         onStopClick = onStopClick,
+                        disabled = uiState.controls.estop.isLatched,
                         modifier = Modifier.weight(1.1f)
                     )
 
@@ -376,6 +377,7 @@ private fun LandscapeConsoleLayout(
                     onDirectionPress = onDirectionPress,
                     onDirectionRelease = onDirectionRelease,
                     onStopClick = onStopClick,
+                    disabled = uiState.controls.estop.isLatched,
                     modifier = Modifier.weight(1.1f)
                 )
 

@@ -7,8 +7,8 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
@@ -38,6 +38,7 @@ import org.armadillo.mobile.core.transport.TransportClient
 import org.armadillo.mobile.feature.console.ConsoleViewModel
 import org.armadillo.mobile.feature.console.SettingsState
 import org.armadillo.mobile.feature.console.TransportMode
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.armadillo.mobile.feature.seams.MjpegVideoSource
 import org.armadillo.mobile.service.RobotConnectionService
 import org.armadillo.mobile.ui.components.DriveDirection
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var connectionStateMachine: ConnectionStateMachine
     private lateinit var commandDispatcher: CommandDispatcher
     private lateinit var viewModel: ConsoleViewModel
+    private lateinit var viewModelState: MutableStateFlow<ConsoleViewModel>
     private lateinit var networkBinder: NetworkBinder
     private lateinit var settingsPreferences: SettingsPreferences
 
@@ -89,7 +91,7 @@ class MainActivity : ComponentActivity() {
         val initialReplay = ReplayTransportClient.fromGoldenSessionJson(
             jsonArrayString = jsonContent,
             speedMultiplier = 1.0,
-            loop = true,
+            loop = false,
             scope = backgroundScope
         )
         replayClient = initialReplay
@@ -124,6 +126,7 @@ class MainActivity : ComponentActivity() {
             commandDispatcher = commandDispatcher,
             scope = backgroundScope
         )
+        viewModelState = MutableStateFlow(viewModel)
 
         backgroundScope.launch {
             initialReplay.connect()
@@ -131,13 +134,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             ArmadilloTheme {
-                val uiState by viewModel.uiState.collectAsState()
+                val activeViewModel by viewModelState.collectAsState()
+                val uiState by activeViewModel.uiState.collectAsState()
                 val scope = rememberCoroutineScope()
 
                 ConsoleScreen(
                     uiState = uiState,
                     gestureController = viewModel.mapGestureController,
                     onDirectionPress = { direction ->
+                        if (uiState.controls.estop.isLatched) return@ConsoleScreen
                         scope.launch(Dispatchers.Default) {
                             val cmd = when (direction) {
                                 DriveDirection.FORWARD -> CommandType.FORWARD
@@ -145,52 +150,61 @@ class MainActivity : ComponentActivity() {
                                 DriveDirection.LEFT -> CommandType.LEFT
                                 DriveDirection.RIGHT -> CommandType.RIGHT
                             }
-                            viewModel.onDrivePress(cmd)
+                            if (replayClient?.isPaused == false) replayClient?.pause()
+                            activeViewModel.onDrivePress(cmd)
                         }
                     },
                     onDirectionRelease = {
+                        if (uiState.controls.estop.isLatched) return@ConsoleScreen
                         scope.launch(Dispatchers.Default) {
-                            viewModel.onDriveRelease(CommandType.STOP)
+                            activeViewModel.onDriveRelease(CommandType.STOP)
                         }
                     },
                     onStopClick = {
+                        if (uiState.controls.estop.isLatched) return@ConsoleScreen
                         scope.launch(Dispatchers.Default) {
-                            viewModel.onDrivePress(CommandType.STOP)
+                            activeViewModel.onDrivePress(CommandType.STOP)
                         }
                     },
                     onEstopClick = {
                         scope.launch(Dispatchers.Default) {
-                            viewModel.triggerEstop()
+                            replayClient?.pause()
+                            activeViewModel.triggerEstop()
                         }
                     },
                     onClearEstopClick = {
                         scope.launch(Dispatchers.Default) {
-                            viewModel.clearEstop(confirmed = true)
+                            activeViewModel.clearEstop(confirmed = true)
                         }
                     },
                     onLandmarkClick = {
                         scope.launch(Dispatchers.Default) {
-                            viewModel.sendLandmark("LM_${System.currentTimeMillis() % 1000}")
+                            activeViewModel.sendLandmark("LM_${System.currentTimeMillis() % 1000}")
                         }
                     },
                     onSessionSelected = { sessionName ->
+                        activeViewModel.updateReplayState { it.copy(selectedSessionName = sessionName) }
                         loadAndPlaySession(sessionName)
                     },
                     onSpeedChanged = { speed ->
                         replayClient?.speedMultiplier = speed
+                        activeViewModel.updateReplayState { it.copy(speedMultiplier = speed) }
                     },
                     onPauseToggle = {
                         val client = replayClient
                         if (client != null) {
                             if (client.isPaused) {
                                 client.resume()
+                                activeViewModel.updateReplayState { it.copy(isPaused = false) }
                             } else {
                                 client.pause()
+                                activeViewModel.updateReplayState { it.copy(isPaused = true) }
                             }
                         }
                     },
                     onResetReplay = {
                         replayClient?.seekToStart()
+                        activeViewModel.updateReplayState { it.copy(isPaused = false) }
                     },
                     onFaultToggle = { stall, drop, dup, malformed ->
                         replayClient?.faultConfig = FaultSimulationConfig(
@@ -199,6 +213,9 @@ class MainActivity : ComponentActivity() {
                             malformedInjections = if (malformed) mapOf(4 to "{\"malformed\": true") else emptyMap(),
                             stallAtIndex = if (stall) 2 else null
                         )
+                        activeViewModel.updateReplayState {
+                            it.copy(simulateStall = stall, dropPackets = drop, duplicatePackets = dup, injectMalformed = malformed)
+                        }
                     },
                     onSaveSettings = { newSettings ->
                         applySettings(newSettings)
@@ -217,7 +234,7 @@ class MainActivity : ComponentActivity() {
             val newReplay = ReplayTransportClient.fromGoldenSessionJson(
                 jsonArrayString = jsonContent,
                 speedMultiplier = 1.0,
-                loop = true,
+                loop = false,
                 scope = backgroundScope
             )
             replayClient = newReplay
@@ -243,6 +260,8 @@ class MainActivity : ComponentActivity() {
                 commandDispatcher = commandDispatcher,
                 scope = backgroundScope
             )
+            viewModel.updateReplayState { it.copy(selectedSessionName = sessionName) }
+            withContext(Dispatchers.Main) { viewModelState.value = viewModel }
 
             newReplay.connect()
         }
@@ -301,6 +320,7 @@ class MainActivity : ComponentActivity() {
                     scope = backgroundScope
                 )
                 viewModel.updateSettings(settings)
+                withContext(Dispatchers.Main) { viewModelState.value = viewModel }
 
                 streamClient.connect()
             }

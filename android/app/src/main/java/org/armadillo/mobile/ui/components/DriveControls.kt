@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -76,7 +78,6 @@ fun EstopButton(
     onClearConfirmed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var showClearDialog by remember { mutableStateOf(false) }
 
     val infiniteTransition = rememberInfiniteTransition(label = "estop_warning_pulse")
     val warningAlpha by infiniteTransition.animateFloat(
@@ -92,7 +93,7 @@ fun EstopButton(
     Button(
         onClick = {
             if (isLatched) {
-                showClearDialog = true
+                onClearConfirmed()
             } else {
                 onTriggerEstop()
             }
@@ -143,49 +144,6 @@ fun EstopButton(
         }
     }
 
-    if (showClearDialog) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = {
-                Text(
-                    text = "Clear Emergency Stop?",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                )
-            },
-            text = {
-                Text(
-                    text = "Confirm that the crawler and physical environment are safe before clearing the ESTOP latch and restoring drive controls.",
-                    style = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary)
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showClearDialog = false
-                        onClearConfirmed()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = DarkBackground),
-                    modifier = Modifier.testTag("btn_confirm_clear_estop")
-                ) {
-                    Text("CONFIRM CLEAR", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                Button(
-                    onClick = { showClearDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = DarkSurface, contentColor = TextPrimary),
-                    modifier = Modifier.testTag("btn_cancel_clear_estop")
-                ) {
-                    Text("CANCEL")
-                }
-            },
-            containerColor = DarkCard,
-            shape = RoundedCornerShape(12.dp)
-        )
-    }
 }
 
 @Composable
@@ -193,6 +151,7 @@ fun DrivePad(
     onDirectionPress: (DriveDirection) -> Unit,
     onDirectionRelease: () -> Unit,
     onStopClick: () -> Unit,
+    disabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -211,7 +170,8 @@ fun DrivePad(
                 icon = Icons.Default.ArrowUpward,
                 tag = "btn_drive_forward",
                 onPress = { onDirectionPress(DriveDirection.FORWARD) },
-                onRelease = onDirectionRelease
+                onRelease = onDirectionRelease,
+                enabled = !disabled
             )
 
             Row(
@@ -224,14 +184,16 @@ fun DrivePad(
                     icon = Icons.Default.ArrowBack,
                     tag = "btn_drive_left",
                     onPress = { onDirectionPress(DriveDirection.LEFT) },
-                    onRelease = onDirectionRelease
+                    onRelease = onDirectionRelease,
+                    enabled = !disabled
                 )
 
                 Spacer(modifier = Modifier.width(8.dp))
 
                 // Center Stop Button
                 Button(
-                    onClick = onStopClick,
+                    onClick = { if (!disabled) onStopClick() },
+                    enabled = !disabled,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = DarkSurface,
@@ -257,7 +219,8 @@ fun DrivePad(
                     icon = Icons.Default.ArrowForward,
                     tag = "btn_drive_right",
                     onPress = { onDirectionPress(DriveDirection.RIGHT) },
-                    onRelease = onDirectionRelease
+                    onRelease = onDirectionRelease,
+                    enabled = !disabled
                 )
             }
 
@@ -266,7 +229,8 @@ fun DrivePad(
                 icon = Icons.Default.ArrowDownward,
                 tag = "btn_drive_reverse",
                 onPress = { onDirectionPress(DriveDirection.REVERSE) },
-                onRelease = onDirectionRelease
+                onRelease = onDirectionRelease,
+                enabled = !disabled
             )
         }
     }
@@ -277,7 +241,8 @@ private fun DriveButton(
     icon: ImageVector,
     tag: String,
     onPress: () -> Unit,
-    onRelease: () -> Unit
+    onRelease: () -> Unit,
+    enabled: Boolean
 ) {
     val currentOnPress by androidx.compose.runtime.rememberUpdatedState(onPress)
     val currentOnRelease by androidx.compose.runtime.rememberUpdatedState(onRelease)
@@ -289,16 +254,25 @@ private fun DriveButton(
             .size(52.dp)
             .clip(CircleShape)
             .background(
-                if (isPressed) AccentCyan.copy(alpha = 0.3f) else DarkSurface
+                if (!enabled) DarkSurface.copy(alpha = 0.45f) else if (isPressed) AccentCyan.copy(alpha = 0.3f) else DarkSurface
             )
             .border(
                 BorderStroke(1.5.dp, if (isPressed) AccentCyan else DarkBorder),
                 CircleShape
             )
             .testTag(tag)
-            .pointerInput(Unit) {
+            .semantics {
+                onClick {
+                    if (!enabled) return@onClick true
+                    currentOnPress()
+                    currentOnRelease()
+                    true
+                }
+            }
+            .pointerInput(enabled) {
                 awaitEachGesture {
                     awaitFirstDown()
+                    if (!enabled) return@awaitEachGesture
                     isPressed = true
                     try {
                         currentOnPress()

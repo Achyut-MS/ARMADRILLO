@@ -42,14 +42,14 @@ data class ConnectionBannerState(
 )
 
 data class ReplayModeState(
-    val selectedSessionName: String = "straight_line.json",
+    val selectedSessionName: String = "synthetic_test_route.json",
     val availableSessions: List<String> = listOf(
         "synthetic_test_route.json",
         "straight_line.json",
-        "single_turn_right.json",
-        "s_bend.json",
-        "loop.json",
-        "corridor_with_hazards.json"
+        "ninety_degree_turn.json",
+        "s_turn.json",
+        "stop_start.json",
+        "landmark_reset.json"
     ),
     val speedMultiplier: Double = 1.0,
     val isPaused: Boolean = false,
