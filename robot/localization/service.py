@@ -24,7 +24,10 @@ log = logging.getLogger(__name__)
 
 
 def load_landmarks(path) -> dict[str, tuple[float, float]]:
-    """Surveyed coordinates by id. Entries without coordinates are unsurveyed."""
+    """Surveyed coordinates by id, in file order (the order along the pipe).
+
+    Entries without coordinates are unsurveyed.
+    """
 
     entries = json.loads(Path(path).read_text(encoding="utf-8"))["landmarks"]
     return {
@@ -51,6 +54,8 @@ class LocalizationService:
         self._encoder = encoder
         self._imu = imu
         self._landmarks = dict(landmarks)
+        self._order = list(self._landmarks)
+        self._next = 0  # index used by a LANDMARK_SET without an id
         self._clock_ms = clock_ms
         self._lock = threading.Lock()
         # The engine demands an exact fixed-period grid, so it gets its own
@@ -89,16 +94,23 @@ class LocalizationService:
             return replace(state, timestamp_ms=self._clock_ms())
 
     def landmark_set(self, landmark_id: Optional[str]) -> Optional[LandmarkApplied]:
-        if landmark_id is None:
-            log.warning("LANDMARK_SET ignored: no landmark_id in the command")
-            return None
-        if landmark_id not in self._landmarks:
-            log.warning("LANDMARK_SET ignored: %r is not a surveyed landmark", landmark_id)
-            return None
-        x_m, y_m = self._landmarks[landmark_id]
+        """Without an id, apply the next surveyed landmark in listed order."""
+
         with self._lock:
-            return self._engine.handle_command(
+            if landmark_id is None:
+                if self._next >= len(self._order):
+                    log.warning("LANDMARK_SET ignored: no landmark left in the surveyed list")
+                    return None
+                landmark_id = self._order[self._next]
+            elif landmark_id not in self._landmarks:
+                log.warning("LANDMARK_SET ignored: %r is not a surveyed landmark", landmark_id)
+                return None
+            x_m, y_m = self._landmarks[landmark_id]
+            event = self._engine.handle_command(
                 "LANDMARK_SET",
                 LandmarkReference(landmark_id, x_m, y_m),
                 timestamp_ms=self._clock_ms(),
             )
+            self._next = self._order.index(landmark_id) + 1
+            log.info("landmark %s applied", landmark_id)
+            return event

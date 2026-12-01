@@ -179,7 +179,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onLandmarkClick = {
                         scope.launch(Dispatchers.Default) {
-                            activeViewModel.sendLandmark("LM_${System.currentTimeMillis() % 1000}")
+                            activeViewModel.sendLandmark()
                         }
                     },
                     onSessionSelected = { sessionName ->

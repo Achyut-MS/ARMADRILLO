@@ -171,7 +171,8 @@ switch sections to real one at a time. Run the previous checks after each step.
    quadrature cycle. Push the robot a measured metre and compare
    `distance_m`; turn it left and check that `heading_deg` **increases**.
    The MPU-6050 must be still while the service starts and its heading drifts.
-   Survey landmarks into `config/landmarks.json`.
+   Survey landmarks into `config/landmarks.json`, **in the order the robot
+   reaches them**.
 6. **Gas sensors**: fit dividers, set `divider_ratio` and
    `load_resistor_ohm`, preheat, then in clean air fill `clean_air_ratio` and:
    `robot/.venv/bin/python -m robot.scripts.calibrate_gas methane`.
@@ -182,7 +183,11 @@ switch sections to real one at a time. Run the previous checks after each step.
 
 ## Behaviour worth knowing
 
-- `LANDMARK_SET` needs a surveyed `landmark_id`; the current app sends none.
+- The app's landmark button applies the **next** surveyed landmark in the order
+  listed in `config/landmarks.json`. Press once at each, in order. After the last
+  one, or on restart of the gateway, nothing more applies or it starts over.
+  With a surveyed gap (`null` entry) that landmark is skipped.
+- No ML: gas hazards are threshold trips only.
 - If an encoder or IMU read fails, no state is sent and the app shows
   POSITION STALE. If their set-up fails, the service exits and systemd retries,
   so there is **no drive control** until fixed (or set back to simulated).

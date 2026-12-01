@@ -181,7 +181,12 @@ class ConsoleViewModel(
         commandDispatcher.resetEstop()
     }
 
-    suspend fun sendLandmark(landmarkId: String) = withContext(Dispatchers.Default) {
+    suspend fun sendLandmark(landmarkId: String? = null) = withContext(Dispatchers.Default) {
+        if (landmarkId == null) {
+            // The marker comes from the robot's landmark_applied event.
+            commandDispatcher.sendLandmarkSet()
+            return@withContext
+        }
         val latest = sessionRepository.appState.value.latestState ?: return@withContext
         commandDispatcher.sendLandmarkSet(landmarkId) ?: return@withContext
         sessionRepository.addLocalLandmark(

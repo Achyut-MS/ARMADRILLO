@@ -56,6 +56,16 @@ def _open_bus(number: int):
     return SMBus(number)
 
 
+def landmarks_for(cfg: dict) -> dict:
+    """Surveyed landmarks; simulation-only ones are added when encoders are fake."""
+
+    surveyed = load_landmarks(resolve(cfg["localization"]["landmarks_file"]))
+    if not simulated(cfg, "encoders"):
+        return surveyed
+    fake = {name: tuple(xy) for name, xy in cfg["simulation"]["landmarks"].items()}
+    return {**fake, **surveyed}
+
+
 def build_localization(cfg: dict, motors) -> LocalizationService:
     geometry = _geometry(cfg)
     sim = cfg["simulation"]
@@ -85,7 +95,7 @@ def build_localization(cfg: dict, motors) -> LocalizationService:
         EngineConfig(geometry, update_rate_hz=loc["update_rate_hz"], max_tick_delta=loc["max_tick_delta"]),
         RealEncoderSource(read_ticks),
         RealImuSource(read_yaw),
-        load_landmarks(resolve(loc["landmarks_file"])),
+        landmarks_for(cfg),
     )
 
 

@@ -49,6 +49,19 @@ class LandmarkIdWireTest {
     }
 
     @Test
+    fun testLandmarkSetWithoutIdLetsTheRobotChoose() {
+        var pending = emptySet<String>()
+        val packet = captureWire(1) {
+            it.sendLandmarkSet()
+            pending = it.pendingLandmarks.value
+        }.single()
+
+        assertEquals(JsonPrimitive("LANDMARK_SET"), packet["command"])
+        assertEquals(baseKeys, packet.keys - "type")
+        assertTrue(pending.isEmpty())
+    }
+
+    @Test
     fun testOtherCommandsOmitLandmarkId() {
         val others = CommandType.values().filter { it != CommandType.LANDMARK_SET }
         val packets = captureWire(others.size) { dispatcher ->

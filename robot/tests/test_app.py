@@ -42,7 +42,7 @@ def test_simulated_stack_drives_maps_and_reports(tmp_path):
                 await client.send(command("FORWARD", sequence))
                 await asyncio.sleep(0.05)
             await client.send(command("STOP"))
-            await client.send(command("LANDMARK_SET", landmark_id="SIM-01"))
+            await client.send(command("LANDMARK_SET"))
             packets = []
             async with asyncio.timeout(3):
                 while not {"state", "event", "telemetry"} <= {p["type"] for p in packets}:
@@ -65,3 +65,11 @@ def test_simulated_stack_drives_maps_and_reports(tmp_path):
     assert states[-1]["anchor_id"] == "SIM-01"
     telemetry = next(p for p in packets if p["type"] == "telemetry")["telemetry"]
     assert telemetry["estop_latched"] is False and telemetry["h2s_simulated"] is True
+
+
+def test_simulation_landmarks_are_never_used_with_real_encoders(tmp_path):
+    cfg = config(tmp_path)
+    assert list(robot_app.landmarks_for(cfg))[0] == "SIM-01"
+    cfg["simulate_all"] = False
+    cfg["encoders"]["simulate"] = False
+    assert "SIM-01" not in robot_app.landmarks_for(cfg)

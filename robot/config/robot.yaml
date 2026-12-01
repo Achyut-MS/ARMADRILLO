@@ -131,3 +131,4 @@ simulation:                # sensor simulation only
   track_width_m: 0.15
   max_speed_m_s: 0.25      # at PWM duty 1.0
   max_turn_deg_s: 90.0     # with the sides at +1 / -1
+  landmarks: {SIM-01: [1.0, 0.0], SIM-02: [2.0, 0.0]}  # [x_m, y_m], made up
