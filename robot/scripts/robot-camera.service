@@ -1,0 +1,18 @@
+[Unit]
+Description=ARMADRILLO MJPEG camera stream (separate so it cannot affect driving)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=@USER@
+SupplementaryGroups=video
+WorkingDirectory=@REPO@
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@REPO@/robot/.venv/bin/python -m robot.camera
+Restart=on-failure
+RestartSec=2
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

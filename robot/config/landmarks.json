@@ -1,0 +1,11 @@
+{
+  "_comment": "Surveyed landmark coordinates in metres, in the map frame (origin = start pose, +X = initial travel, +Y = left). null = not surveyed yet and is ignored. SIM-01 is an example for simulation only.",
+  "landmarks": {
+    "SIM-01": {"x_m": 1.0, "y_m": 0.0},
+    "LM-01": {"x_m": null, "y_m": null},
+    "LM-02": {"x_m": null, "y_m": null},
+    "LM-03": {"x_m": null, "y_m": null},
+    "MH-01": {"x_m": null, "y_m": null},
+    "MH-02": {"x_m": null, "y_m": null}
+  }
+}
