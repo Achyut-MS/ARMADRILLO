@@ -5,7 +5,7 @@ set -euo pipefail
 
 pid="$(systemctl show -p MainPID --value robot-gateway 2>/dev/null || echo 0)"
 if [[ "$pid" == "0" || -z "$pid" ]]; then
-    pid="$(pgrep -f -- '-m robot( |$)' | head -n1 || true)"
+    pid="$(pgrep -f -- '^[^ ]*python[0-9.]* (-u )?-m robot( |$)' | head -n1 || true)"
 fi
 [[ -n "$pid" ]] || { echo "gateway is not running" >&2; exit 1; }
 kill -USR1 "$pid"
