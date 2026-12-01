@@ -152,7 +152,7 @@ class CommandDispatcher(
             return null
         }
         _pendingLandmarks.value = _pendingLandmarks.value + landmarkId
-        return emitter.emit(CommandType.LANDMARK_SET)
+        return emitter.emit(CommandType.LANDMARK_SET, landmarkId)
     }
 
     fun onLandmarkApplied(landmarkId: String) {

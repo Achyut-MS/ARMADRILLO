@@ -15,7 +15,10 @@ class CommandEmitter(
 
     val currentSequence: Long get() = nextSequence
 
-    suspend fun emit(commandType: CommandType): CommandPacket {
+    suspend fun emit(commandType: CommandType, landmarkId: String? = null): CommandPacket {
+        require(landmarkId == null || commandType == CommandType.LANDMARK_SET) {
+            "landmark_id is only allowed on LANDMARK_SET"
+        }
         val seq = mutex.withLock {
             val s = nextSequence
             nextSequence++
@@ -25,7 +28,8 @@ class CommandEmitter(
             v = 1,
             sequence = seq,
             timestamp_ms = clock(),
-            command = commandType
+            command = commandType,
+            landmark_id = landmarkId
         )
         transportClient.send(packet)
         return packet
