@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "armadrillo://schema/robot-to-app/v1",
+  "title": "ARMADRILLO robot to app packets",
+  "description": "Frozen Person 1 Section 6.2 and 6.3 packet contract.",
+  "oneOf": [
+    {
+      "title": "State packet",
+      "type": "object",
+      "required": ["v", "type", "sequence", "timestamp_ms", "position", "heading_deg", "distance_m", "anchor_id", "drift_since_anchor_m"],
+      "properties": {
+        "v": { "const": 1 },
+        "type": { "const": "state" },
+        "sequence": { "type": "integer", "minimum": 0 },
+        "timestamp_ms": { "type": "integer", "minimum": 0 },
+        "position": {
+          "type": "object",
+          "required": ["x_m", "y_m"],
+          "properties": {
+            "x_m": { "type": "number" },
+            "y_m": { "type": "number" }
+          },
+          "additionalProperties": false
+        },
+        "heading_deg": { "type": "number", "minimum": 0, "exclusiveMaximum": 360 },
+        "distance_m": { "type": "number", "minimum": 0 },
+        "anchor_id": { "type": ["string", "null"] },
+        "drift_since_anchor_m": { "type": "number", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "Landmark applied event packet",
+      "type": "object",
+      "required": ["v", "type", "sequence", "timestamp_ms", "event"],
+      "properties": {
+        "v": { "const": 1 },
+        "type": { "const": "event" },
+        "sequence": { "type": "integer", "minimum": 0 },
+        "timestamp_ms": { "type": "integer", "minimum": 0 },
+        "event": {
+          "type": "object",
+          "required": ["name", "id", "x_m", "y_m", "correction_m"],
+          "properties": {
+            "name": { "const": "landmark_applied" },
+            "id": { "type": "string", "minLength": 1 },
+            "x_m": { "type": "number" },
+            "y_m": { "type": "number" },
+            "correction_m": { "type": "number", "minimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}
