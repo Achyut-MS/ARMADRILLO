@@ -108,3 +108,34 @@ def test_landmark_file_skips_unsurveyed_entries(tmp_path):
     path = tmp_path / "landmarks.json"
     path.write_text(json.dumps({"landmarks": {"A": {"x_m": 1, "y_m": 2}, "B": {"x_m": None, "y_m": None}}}))
     assert load_landmarks(path) == {"A": (1.0, 2.0)}
+
+
+def test_hung_sensor_read_does_not_block_landmark_set():
+    """LANDMARK_SET runs on the command path, so a stuck I2C read must not delay ESTOP behind it."""
+    import threading
+
+    release, entered = threading.Event(), threading.Event()
+    block = [False]
+
+    def ticks():
+        if block[0]:
+            entered.set()
+            release.wait(2)
+        return (0, 0)
+
+    service = LocalizationService(
+        EngineConfig(GEOMETRY), RealEncoderSource(ticks), RealImuSource(lambda: 0.0), LANDMARKS
+    )
+    service.step()
+    block[0] = True
+    stepping = threading.Thread(target=service.step)
+    stepping.start()
+    entered.wait(1)
+    applying = threading.Thread(target=service.landmark_set, args=("LM-01",))
+    applying.start()
+    applying.join(0.5)
+    blocked = applying.is_alive()
+    release.set()
+    stepping.join()
+    applying.join()
+    assert not blocked

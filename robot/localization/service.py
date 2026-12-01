@@ -65,10 +65,11 @@ class LocalizationService:
         return state.x_m, state.y_m
 
     def step(self) -> PoseState:
+        # Hardware reads stay outside the lock: only the engine needs it.
+        now = self._sample_ms
+        raw = self._encoder.read(now)
+        imu: ImuSample = self._imu.read(now)
         with self._lock:
-            now = self._sample_ms
-            raw = self._encoder.read(now)
-            imu: ImuSample = self._imu.read(now)
             sample = EncoderSample(
                 now, raw.left_ticks - self._offset[0], raw.right_ticks - self._offset[1]
             )
