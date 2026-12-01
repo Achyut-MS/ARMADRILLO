@@ -189,3 +189,12 @@ def test_one_failing_channel_does_not_hide_the_other():
 def test_battery_is_omitted_when_absent():
     assert Battery(None).read() == {}
     assert Battery(lambda: 4.0, divider_ratio=0.25).read() == {"battery_v": 16.0}
+
+
+def test_calibration_gives_r0_from_clean_air_reading():
+    from robot.sensors.gas import clean_air_r0
+
+    # 2.5 V of 5 V with RL 20 k -> Rs 20 k; datasheet clean-air Rs/R0 of 4 -> R0 5 k.
+    assert clean_air_r0(2.5, 5.0, 20000, 4.0) == 5000
+    with pytest.raises(ValueError):
+        clean_air_r0(0.0, 5.0, 20000, 4.0)

@@ -44,6 +44,13 @@ def sensor_resistance(volts: float, supply_v: float, load_ohm: float) -> Optiona
     return load_ohm * (supply_v / volts - 1.0)
 
 
+def clean_air_r0(volts: float, supply_v: float, load_ohm: float, clean_air_ratio: float) -> float:
+    rs = sensor_resistance(volts, supply_v, load_ohm)
+    if rs is None:
+        raise ValueError(f"sensor output {volts:.3f} V is outside 0..{supply_v} V: check wiring")
+    return rs / clean_air_ratio
+
+
 def interpolate(curve, t: float) -> float:
     if t <= curve[0][0]:
         return curve[0][1]
