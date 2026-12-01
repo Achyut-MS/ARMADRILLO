@@ -1,5 +1,7 @@
 package org.armadillo.mobile.core.model
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -81,11 +83,16 @@ enum class CommandType {
     FORWARD, REVERSE, LEFT, RIGHT, STOP, ESTOP, LANDMARK_SET
 }
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 @SerialName("command")
 data class CommandPacket(
     override val v: Int = 1,
     override val sequence: Long,
     override val timestamp_ms: Long,
-    val command: CommandType
+    val command: CommandType,
+    // PROPOSAL (docs/person2/contract-proposals.md 2.5): LANDMARK_SET only.
+    // NEVER keeps the key off the wire when unset, even with encodeDefaults = true.
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val landmark_id: String? = null
 ) : ContractPacket

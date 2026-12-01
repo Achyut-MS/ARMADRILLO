@@ -33,3 +33,10 @@ Live camera inspection requires high-bandwidth, low-latency video streaming. The
   - UI displays recommendation and enables manual operator confirmation.
   - Upon operator tap, app emits `{"v":1,"type":"command","command":"DEBRIS_ACTUATE"}`.
   - Safety rule: Robot ML never auto-fires without operator confirmation.
+
+### 2.5 `landmark_id` on `LANDMARK_SET`
+- **Status**: PROPOSAL, not agreed. Needs sign-off from **Person 1 (schema/engine)** and **sensing/ML**. The app side is implemented so the two ends can be integrated; `Mapping/` and `robot_to_app_v1.schema.json` are unchanged.
+- **Proposed Field**: `landmark_id: string (optional)` on `CommandPacket`, sent on `LANDMARK_SET` only. The key is omitted (never `null`) on every other command.
+- **Purpose**: Tells the robot which surveyed landmark the operator is at. The robot software (`robot/`, see `robot/docs/contract-notes.md` item 1) ignores `LANDMARK_SET` without it, so landmark reset does nothing.
+- **Example**: `{"v":1,"type":"command","sequence":7,"timestamp_ms":0,"command":"LANDMARK_SET","landmark_id":"LM-01"}`
+- **Open point**: App and robot must use the same surveyed landmark ids; nothing in the protocol shares that list.
