@@ -1,13 +1,22 @@
 package org.armadillo.mobile.feature.map
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.armadillo.mobile.core.math.ViewportState
 import org.armadillo.mobile.core.model.PositionM
 
 class MapGestureController(
     initialViewport: ViewportState = ViewportState()
 ) {
-    var viewport: ViewportState = initialViewport
-        private set
+    private val _viewportFlow = MutableStateFlow(initialViewport)
+    val viewportFlow: StateFlow<ViewportState> = _viewportFlow.asStateFlow()
+
+    var viewport: ViewportState
+        get() = _viewportFlow.value
+        private set(value) {
+            _viewportFlow.value = value
+        }
 
     fun onPan(dx: Float, dy: Float): ViewportState {
         viewport = viewport.panByScreenDelta(dx, dy)

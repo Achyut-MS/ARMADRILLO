@@ -103,8 +103,12 @@ class ReplayTransportClient(
     fun seekToStart() {
         currentIndex = 0
         isFinished = false
+        isPausedInternal = false
+        pauseSignal?.complete(Unit)
+        pauseSignal = null
         _inboundPackets.tryEmit("__SESSION_RESET__")
         onLoopRestart?.invoke()
+        if (replayJob?.isActive != true) startReplayLoop()
     }
 
     private fun startReplayLoop() {

@@ -134,4 +134,36 @@ class SessionRepository(
             stats = sequenceGate.stats.copy()
         )
     }
+
+    /** Adds an operator landmark immediately when the transport does not echo an event. */
+    fun addLocalLandmark(event: LandmarkAppliedEvent) {
+        _appState.update { current -> current.copy(landmarks = current.landmarks + event) }
+    }
+
+    /** Applies one deterministic manual-control step for replay/demo operation. */
+    fun applyManualMotion(command: CommandType, stepMeters: Double = 0.1) {
+        val current = _appState.value.latestState ?: return
+        val delta = when (command) {
+            CommandType.FORWARD -> PositionM(stepMeters, 0.0)
+            CommandType.REVERSE -> PositionM(-stepMeters, 0.0)
+            CommandType.LEFT -> PositionM(0.0, stepMeters)
+            CommandType.RIGHT -> PositionM(0.0, -stepMeters)
+            else -> PositionM(0.0, 0.0)
+        }
+        if (delta.x_m == 0.0 && delta.y_m == 0.0) return
+        val nextPosition = PositionM(
+            x_m = current.position.x_m + delta.x_m,
+            y_m = current.position.y_m + delta.y_m
+        )
+        _appState.update { state ->
+            val next = current.copy(
+                // Manual demo motion is local UI state; do not advance the transport sequence.
+                sequence = current.sequence,
+                timestamp_ms = System.currentTimeMillis(),
+                position = nextPosition,
+                distance_m = current.distance_m + stepMeters
+            )
+            state.copy(latestState = next, pathPoints = state.pathPoints + nextPosition)
+        }
+    }
 }
