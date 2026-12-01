@@ -47,13 +47,42 @@ def test_known_landmark_passes_surveyed_reference_to_engine():
     assert service.position == (5.0, 0.0)
 
 
-@pytest.mark.parametrize("landmark_id", [None, "NOPE"])
-def test_missing_or_unknown_landmark_emits_nothing_and_logs(landmark_id, caplog):
+def test_unknown_landmark_emits_nothing_and_logs(caplog):
     service = FakeSensors().make()
     service.step()
-    assert service.landmark_set(landmark_id) is None
+    assert service.landmark_set("NOPE") is None
     assert service.step().anchor_id is None
     assert "LANDMARK_SET ignored" in caplog.text
+
+
+def ordered():
+    sensors = FakeSensors()
+    service = LocalizationService(
+        EngineConfig(GEOMETRY),
+        RealEncoderSource(lambda: sensors.ticks),
+        RealImuSource(lambda: sensors.yaw),
+        {"B": (1.0, 0.0), "A": (2.0, 0.0), "C": (3.0, 0.0)},
+    )
+    service.step()
+    return service
+
+
+def applied(service, landmark_id=None):
+    event = service.landmark_set(landmark_id)
+    return event and event.landmark_id
+
+
+def test_missing_id_takes_the_next_landmark_in_listed_order_then_stops(caplog):
+    service = ordered()
+    assert [applied(service) for _ in range(4)] == ["B", "A", "C", None]
+    assert "no landmark left" in caplog.text
+
+
+def test_explicit_id_moves_the_sequence_and_unknown_id_does_not():
+    service = ordered()
+    assert applied(service, "A") == "A"
+    assert applied(service, "NOPE") is None
+    assert applied(service) == "C"
 
 
 def test_encoder_glitch_is_discarded_and_localization_keeps_running(caplog):

@@ -147,12 +147,16 @@ class CommandDispatcher(
         clearEstopLatch(confirmed = true)
     }
 
-    suspend fun sendLandmarkSet(landmarkId: String): CommandPacket? {
+    /** With no id the robot picks the next surveyed landmark, so nothing is pending here. */
+    suspend fun sendLandmarkSet(landmarkId: String? = null): CommandPacket? {
+        if (landmarkId == null) {
+            return emitter.emit(CommandType.LANDMARK_SET)
+        }
         if (!landmarkSource.validateLandmarkId(landmarkId)) {
             return null
         }
         _pendingLandmarks.value = _pendingLandmarks.value + landmarkId
-        return emitter.emit(CommandType.LANDMARK_SET)
+        return emitter.emit(CommandType.LANDMARK_SET, landmarkId)
     }
 
     fun onLandmarkApplied(landmarkId: String) {

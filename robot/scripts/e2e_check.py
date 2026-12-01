@@ -5,7 +5,7 @@
 
 THIS SENDS DRIVE COMMANDS AND LATCHES ESTOP. Against a non-local host it needs
 --moves-the-robot. Clear the latch afterwards with robot/scripts/clear_estop.sh.
-Assumes the fully simulated config (landmark SIM-01 exists).
+Assumes the fully simulated config (landmarks SIM-01 and SIM-02 exist).
 """
 
 import argparse
@@ -85,16 +85,15 @@ def main():
     check("watchdog stops after silence", first == second and first - moved < 0.08,
           f"(+{first - moved:.3f} m)")
 
-    link.send("LANDMARK_SET", landmark_id="SIM-01")
-    time.sleep(0.4)
-    event = link.last("event")
-    check("LANDMARK_SET with id emits landmark_applied",
-          bool(event) and event["event"]["id"] == "SIM-01")
-    events = link.count("event")
-    link.send("LANDMARK_SET")
-    link.send("LANDMARK_SET", landmark_id="NOPE")
-    time.sleep(0.4)
-    check("LANDMARK_SET without a known id emits nothing", link.count("event") == events)
+    def applied(**extra):
+        before = link.count("event")
+        link.send("LANDMARK_SET", **extra)
+        time.sleep(0.4)
+        return link.last("event")["event"]["id"] if link.count("event") > before else None
+
+    check("LANDMARK_SET with id applies it", applied(landmark_id="SIM-01") == "SIM-01")
+    check("LANDMARK_SET without id applies the next one", applied() == "SIM-02")
+    check("LANDMARK_SET with unknown id emits nothing", applied(landmark_id="NOPE") is None)
 
     link.send("DEBRIS_ACTUATE")
     link.send("ESTOP")

@@ -1,20 +1,23 @@
 # Contract notes: proposals and gaps (robot side)
 
-Nothing here changes `Mapping/` or the frozen packet shapes. Each item needs
-agreement from **Person 1 (schema/engine)** and **sensing/ML**, and most also
-need **Person 2 (app)**.
+Nothing here changes `Mapping/` or the frozen packet shapes. Proposals need
+agreement from **Person 1 (schema/engine)**, and most also from **Person 2
+(app)**.
 
-## 1. `landmark_id` on `LANDMARK_SET` (blocks landmark reset with the real app)
+## 1. `LANDMARK_SET`: the robot chooses the landmark
 
-The robot accepts an optional string `landmark_id` on `LANDMARK_SET` only.
-**The current app never sends it**: `CommandDispatcher.sendLandmarkSet(id)`
-validates the id and then emits a bare `LANDMARK_SET`. Until the app sends the
-id, pressing the button in the app does nothing on the robot except a log line,
-and the app keeps the landmark "pending".
+Team decision (Dec 2026): the app's button sends a bare `LANDMARK_SET` and the
+Pi applies the **next surveyed landmark in the order listed** in
+`robot/config/landmarks.json`. The `landmark_applied` event tells the app which
+one it was. This replaces the earlier rule "missing id: emit nothing".
 
-```json
-{"v":1,"type":"command","sequence":7,"timestamp_ms":0,"command":"LANDMARK_SET","landmark_id":"LM-01"}
-```
+An optional string `landmark_id` (on `LANDMARK_SET` only) is still accepted and
+moves the sequence to the landmark after it. The app code can send it, but the
+current button does not. The field is still a proposal for **Person 1**.
+
+The Pi cannot detect where it is: a missed or double press shifts every later
+landmark until the gateway restarts. The app does not show a pending state for a
+bare press, and nothing tells the operator that a press was ignored.
 
 ## 2. `simulated` flag
 
@@ -48,11 +51,11 @@ The robot publishes `telemetry.estop_latched` so the state is visible.
 
 ## 5. Hazard `class` and `confidence`
 
-Gas hazards are plain threshold trips, not ML classifications. Classes are
-`methane` and `H2S` (as in `tools/fake_robot`). `confidence` is a fixed value
-from config (default 1.0). The demo plan describes "sensor input -> ML
-classification -> hazard"; no classifier is in this code. Sensing/ML must say
-how a model plugs in and what `confidence` should then mean.
+**No ML for now** (team decision, Dec 2026). Gas hazards are plain threshold
+trips. Classes are `methane` and `H2S` (as in `tools/fake_robot`).
+`confidence` is a fixed value from config (default 1.0) and carries no meaning.
+`04-gas-sensor-demo-plan.md` still describes an ML classification step, so say
+in the demo and report that there is none.
 
 ## 6. `DEBRIS_ACTUATE`
 
