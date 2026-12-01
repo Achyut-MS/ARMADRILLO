@@ -1,0 +1,103 @@
+"""Runs Person 1's DeadReckoningEngine. No position is computed here."""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+from dataclasses import replace
+from pathlib import Path
+from typing import Callable, Mapping, Optional
+
+from person1_localization.engine import (
+    DeadReckoningEngine,
+    EngineConfig,
+    ImplausibleTickJumpError,
+    LandmarkReference,
+)
+from person1_localization.models import EncoderSample, ImuSample, LandmarkApplied, PoseState
+from person1_localization.sensors import EncoderInput, ImuInput
+
+from ..gateway.server import epoch_ms
+
+log = logging.getLogger(__name__)
+
+
+def load_landmarks(path) -> dict[str, tuple[float, float]]:
+    """Surveyed coordinates by id. Entries without coordinates are unsurveyed."""
+
+    entries = json.loads(Path(path).read_text(encoding="utf-8"))["landmarks"]
+    return {
+        name: (float(entry["x_m"]), float(entry["y_m"]))
+        for name, entry in entries.items()
+        if entry.get("x_m") is not None and entry.get("y_m") is not None
+    }
+
+
+class LocalizationService:
+    """Thread-safe wrapper: step() at the engine rate, landmark_set() on demand."""
+
+    def __init__(
+        self,
+        config: EngineConfig,
+        encoder: EncoderInput,
+        imu: ImuInput,
+        landmarks: Mapping[str, tuple[float, float]],
+        clock_ms: Callable[[], int] = epoch_ms,
+    ) -> None:
+        self.period_s = 1.0 / config.update_rate_hz
+        self._period_ms = 1000 // config.update_rate_hz
+        self._engine = DeadReckoningEngine(config)
+        self._encoder = encoder
+        self._imu = imu
+        self._landmarks = dict(landmarks)
+        self._clock_ms = clock_ms
+        self._lock = threading.Lock()
+        # The engine demands an exact fixed-period grid, so it gets its own
+        # sample times; published packets carry wall-clock time.
+        self._sample_ms = clock_ms()
+        self._offset = (0, 0)
+        self._last: Optional[EncoderSample] = None
+
+    @property
+    def position(self) -> tuple[float, float]:
+        state = self._engine.state
+        return state.x_m, state.y_m
+
+    def step(self) -> PoseState:
+        with self._lock:
+            now = self._sample_ms
+            raw = self._encoder.read(now)
+            imu: ImuSample = self._imu.read(now)
+            sample = EncoderSample(
+                now, raw.left_ticks - self._offset[0], raw.right_ticks - self._offset[1]
+            )
+            try:
+                state = self._engine.update(sample, imu)
+            except ImplausibleTickJumpError as error:
+                # Without rebasing, every later sample would also be rejected.
+                log.warning("encoder jump discarded: %s", error)
+                self._offset = (
+                    raw.left_ticks - self._last.left_ticks,
+                    raw.right_ticks - self._last.right_ticks,
+                )
+                sample = EncoderSample(now, self._last.left_ticks, self._last.right_ticks)
+                state = self._engine.update(sample, imu)
+            self._last = sample
+            self._sample_ms += self._period_ms
+            return replace(state, timestamp_ms=self._clock_ms())
+
+    def landmark_set(self, landmark_id: Optional[str]) -> Optional[LandmarkApplied]:
+        if landmark_id is None:
+            log.warning("LANDMARK_SET ignored: no landmark_id in the command")
+            return None
+        if landmark_id not in self._landmarks:
+            log.warning("LANDMARK_SET ignored: %r is not a surveyed landmark", landmark_id)
+            return None
+        x_m, y_m = self._landmarks[landmark_id]
+        with self._lock:
+            return self._engine.handle_command(
+                "LANDMARK_SET",
+                LandmarkReference(landmark_id, x_m, y_m),
+                timestamp_ms=self._clock_ms(),
+            )
