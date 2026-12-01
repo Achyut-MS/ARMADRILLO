@@ -47,7 +47,10 @@ def test_simulated_stack_drives_maps_and_reports(tmp_path):
             async with asyncio.timeout(3):
                 while not {"state", "event", "telemetry"} <= {p["type"] for p in packets}:
                     packets.append(await client.receive())
-                packets.append(await client.receive_type("state"))
+                # Keep every packet (no skipping), so sequence gaps stay detectable.
+                packets.append(await client.receive())
+                while packets[-1]["type"] != "state":
+                    packets.append(await client.receive())
         finally:
             await app.close()
         return packets
