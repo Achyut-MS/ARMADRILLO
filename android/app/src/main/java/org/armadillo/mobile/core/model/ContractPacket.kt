@@ -80,7 +80,8 @@ data class TelemetryPacket(
 
 @Serializable
 enum class CommandType {
-    FORWARD, REVERSE, LEFT, RIGHT, STOP, ESTOP, LANDMARK_SET
+    FORWARD, REVERSE, LEFT, RIGHT, STOP, ESTOP, LANDMARK_SET,
+    DRILL_ON, DRILL_OFF, LED_ON, LED_OFF
 }
 
 @OptIn(ExperimentalSerializationApi::class)

@@ -1,4 +1,5 @@
-"""RGB status light: red = ESTOP or gas alert, blue = driving, green = ready."""
+"""RGB status light: red = ESTOP or gas alert, white = LED switched on in the
+app, blue = driving, green = ready."""
 
 from __future__ import annotations
 
@@ -7,9 +8,11 @@ class StatusLed:
     def __init__(self, led) -> None:
         self._led = led
 
-    def show(self, estop: bool, gas_alert: bool, driving: bool) -> None:
+    def show(self, estop: bool, gas_alert: bool, driving: bool, headlamp: bool = False) -> None:
         if estop or gas_alert:
             color = (1, 0, 0)
+        elif headlamp:
+            color = (1, 1, 1)
         elif driving:
             color = (0, 0, 1)
         else:

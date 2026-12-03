@@ -32,6 +32,13 @@ class CommandDispatcher(
     private val _pendingLandmarks = MutableStateFlow<Set<String>>(emptySet())
     val pendingLandmarks: StateFlow<Set<String>> = _pendingLandmarks.asStateFlow()
 
+    private val _drillRunning = MutableStateFlow(false)
+    val drillRunning: StateFlow<Boolean> = _drillRunning.asStateFlow()
+
+    private val _ledOn = MutableStateFlow(false)
+    val ledOn: StateFlow<Boolean> = _ledOn.asStateFlow()
+
+    private var drillJob: Job? = null
     private var estopBurstJob: Job? = null
     private var isLinkActive = false
 
@@ -53,6 +60,8 @@ class CommandDispatcher(
             }
             is LinkEvent.Disconnected, is LinkEvent.Error -> {
                 isLinkActive = false
+                stopDrill()
+                _ledOn.value = false // the robot switches it off on a lost link
                 if (_motionState.value is MotionState.Driving) {
                     motionStrategy.stop(emitter)
                     _motionState.value = MotionState.ControlLost
@@ -67,6 +76,7 @@ class CommandDispatcher(
 
     suspend fun onDrivePress(command: CommandType) {
         if (_motionState.value is MotionState.EstopLatched) return
+        stopDrill()
         _motionState.value = MotionState.Driving(command)
         motionStrategy.onPress(command, emitter, scope)
     }
@@ -79,7 +89,45 @@ class CommandDispatcher(
         }
     }
 
+    /**
+     * Hold to run: DRILL_ON repeats until [stopDrill]. Not suspending, so a quick
+     * press and release cannot be reordered and leave the drill running.
+     */
+    @Synchronized
+    fun startDrill() {
+        val motion = _motionState.value
+        if (motion is MotionState.EstopLatched || motion is MotionState.Driving) return
+        if (drillJob?.isActive == true) return
+        _drillRunning.value = true
+        drillJob = scope.launch {
+            try {
+                while (isActive) {
+                    emitter.emit(CommandType.DRILL_ON)
+                    delay(100L)
+                }
+            } finally {
+                withContext(NonCancellable) {
+                    // If this cannot be sent, the robot's drill watchdog stops it.
+                    runCatching { emitter.emit(CommandType.DRILL_OFF) }
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    fun stopDrill() {
+        drillJob?.cancel()
+        drillJob = null
+        _drillRunning.value = false
+    }
+
+    suspend fun setLed(on: Boolean) {
+        emitter.emit(if (on) CommandType.LED_ON else CommandType.LED_OFF)
+        _ledOn.value = on
+    }
+
     suspend fun stop() {
+        stopDrill()
         if (_motionState.value is MotionState.EstopLatched) return
         motionStrategy.stop(emitter)
         _motionState.value = MotionState.Idle
@@ -87,6 +135,7 @@ class CommandDispatcher(
 
     suspend fun sendEstop(): CommandPacket {
         // 1. Immediately cancel any active motion and latch ESTOP
+        stopDrill()
         motionStrategy.stop(emitter)
         _motionState.value = MotionState.EstopLatched
 

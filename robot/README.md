@@ -48,7 +48,12 @@ baseline, so start in clean air. A rise of `alert_rise_v` raises a hazard. The
 0.3 V default is untuned, and this is not a ppm measurement or a safety device.
 `already_preheated: true` skips the wait after a restart of a warm sensor.
 
-Status light: green ready, blue driving, red ESTOP or gas alert.
+Status light: green ready, blue driving, white when the app's LED button is on,
+red ESTOP or gas alert.
+
+App buttons: `LED` toggles the white light; `HOLD TO DRILL` runs the drill while
+held (not while driving). The drill is simulated until a driver and pins are
+chosen: set `drill.in1`, `drill.in2` and `drill.simulate: false`.
 
 ## Layout
 

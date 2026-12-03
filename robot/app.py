@@ -66,6 +66,18 @@ def landmarks_for(cfg: dict) -> dict:
     return {**fake, **surveyed}
 
 
+def build_drill(cfg: dict):
+    from .motors.drill import Drill, GpioOutput, SimulatedOutput
+
+    drill = cfg["drill"]
+    watchdog = cfg["motors"]["watchdog_ms"]
+    if simulated(cfg, "drill"):
+        return Drill(SimulatedOutput(), watchdog_ms=watchdog, simulated=True)
+    if drill["in1"] is None or drill["in2"] is None:
+        raise ValueError("drill pins are TBD: set drill.in1 and drill.in2")
+    return Drill(GpioOutput(drill["in1"], drill["in2"]), watchdog_ms=watchdog)
+
+
 def build_localization(cfg: dict, motors) -> LocalizationService:
     geometry = _geometry(cfg)
     sim = cfg["simulation"]
@@ -183,15 +195,16 @@ def build_battery(cfg: dict, adc):
 
 class RobotApp:
     def __init__(
-        self, cfg, motors, localization, gas, battery, packet_log, status_led=None, adc=None
+        self, cfg, motors, localization, gas, battery, packet_log, status_led=None, adc=None,
+        drill=None,
     ) -> None:
-        self.status_led, self.adc = status_led, adc
+        self.status_led, self.adc, self.drill = status_led, adc, drill
         self.cfg, self.motors, self.localization = cfg, motors, localization
         self.gas, self.battery, self.packet_log = gas, battery, packet_log
         gateway = cfg["gateway"]
         self.gateway = Gateway(
             motors, localization, host=gateway["host"], port=gateway["port"],
-            packet_log=packet_log, on_connect=gas.rearm if gas else None,
+            packet_log=packet_log, on_connect=gas.rearm if gas else None, drill=drill,
         )
         engine_hz, state_hz = cfg["localization"]["update_rate_hz"], gateway["state_rate_hz"]
         if engine_hz % state_hz:
@@ -204,6 +217,8 @@ class RobotApp:
 
     async def start(self) -> None:
         self.motors.start_watchdog()
+        if self.drill:
+            self.drill.start_watchdog()
         await self.gateway.start()
         self._tasks = [asyncio.create_task(self._pose_loop()), asyncio.create_task(self._sensor_loop())]
         if self.status_led:
@@ -218,11 +233,15 @@ class RobotApp:
 
     async def close(self) -> None:
         self.motors.stop()
+        if self.drill:
+            self.drill.off()
         for task in self._tasks:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
         await self.gateway.close()
         self.motors.close()
+        if self.drill:
+            self.drill.close()
         if self.status_led:
             self.status_led.close()
         if hasattr(self.adc, "close"):
@@ -253,6 +272,7 @@ class RobotApp:
                 estop=self.motors.estop_latched,
                 gas_alert=bool(self.gas and self.gas.alerting),
                 driving=self.motors.outputs != (0.0, 0.0),
+                headlamp=self.gateway.headlamp,
             )
 
         await self._every(0.1, work)
@@ -282,6 +302,11 @@ class RobotApp:
         async def work() -> None:
             values, hazards = await loop.run_in_executor(self._sensor_thread, read)
             values["estop_latched"] = self.motors.estop_latched
+            values["led_on"] = self.gateway.headlamp
+            if self.drill:
+                values["drill_on"] = self.drill.running
+                if self.drill.simulated:
+                    values["drill_simulated"] = True
             self.gateway.publish_telemetry(values)
             if hazards:
                 x_m, y_m = self.localization.position
@@ -295,7 +320,9 @@ class RobotApp:
 
 def build(cfg: dict) -> RobotApp:
     motors = build_motors(cfg)  # first: outputs are off from here on
+    drill = None
     try:
+        drill = build_drill(cfg)
         localization = build_localization(cfg, motors)
         gas, adc = build_gas(cfg)
         packet_log = PacketLog(
@@ -304,8 +331,10 @@ def build(cfg: dict) -> RobotApp:
         )
         return RobotApp(
             cfg, motors, localization, gas, build_battery(cfg, adc), packet_log,
-            status_led=build_status_led(cfg), adc=adc,
+            status_led=build_status_led(cfg), adc=adc, drill=drill,
         )
     except BaseException:
+        if drill:
+            drill.close()
         motors.close()
         raise

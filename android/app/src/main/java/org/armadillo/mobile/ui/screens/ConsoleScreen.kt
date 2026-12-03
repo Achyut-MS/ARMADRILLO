@@ -40,6 +40,8 @@ import org.armadillo.mobile.feature.console.SettingsState
 import org.armadillo.mobile.feature.map.MapGestureController
 import org.armadillo.mobile.ui.components.AlertsBar
 import org.armadillo.mobile.ui.components.CameraFeedPanel
+import org.armadillo.mobile.ui.components.DrillButton
+import org.armadillo.mobile.ui.components.LedButton
 import org.armadillo.mobile.ui.components.ConnectionBanner
 import org.armadillo.mobile.ui.components.DriveDirection
 import org.armadillo.mobile.ui.components.DrivePad
@@ -71,6 +73,9 @@ fun ConsoleScreen(
     onResetReplay: () -> Unit,
     onFaultToggle: (stall: Boolean, drop: Boolean, dup: Boolean, malformed: Boolean) -> Unit,
     onSaveSettings: (SettingsState) -> Unit,
+    onDrillPress: () -> Unit = {},
+    onDrillRelease: () -> Unit = {},
+    onLedToggle: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -130,7 +135,10 @@ fun ConsoleScreen(
                             onStopClick = onStopClick,
                             onEstopClick = onEstopClick,
                             onClearEstopClick = onClearEstopClick,
-                            onLandmarkClick = onLandmarkClick
+                            onLandmarkClick = onLandmarkClick,
+                            onDrillPress = onDrillPress,
+                            onDrillRelease = onDrillRelease,
+                            onLedToggle = onLedToggle
                         )
                     } else {
                         PortraitConsoleLayout(
@@ -141,7 +149,10 @@ fun ConsoleScreen(
                             onStopClick = onStopClick,
                             onEstopClick = onEstopClick,
                             onClearEstopClick = onClearEstopClick,
-                            onLandmarkClick = onLandmarkClick
+                            onLandmarkClick = onLandmarkClick,
+                            onDrillPress = onDrillPress,
+                            onDrillRelease = onDrillRelease,
+                            onLedToggle = onLedToggle
                         )
                     }
                 }
@@ -178,7 +189,10 @@ private fun PortraitConsoleLayout(
     onStopClick: () -> Unit,
     onEstopClick: () -> Unit,
     onClearEstopClick: () -> Unit,
-    onLandmarkClick: () -> Unit
+    onLandmarkClick: () -> Unit,
+    onDrillPress: () -> Unit,
+    onDrillRelease: () -> Unit,
+    onLedToggle: () -> Unit
 ) {
     val scrollState = rememberScrollState()
     val configuration = LocalConfiguration.current
@@ -294,6 +308,15 @@ private fun PortraitConsoleLayout(
                             isPending = uiState.controls.landmark.isPending,
                             onClick = onLandmarkClick
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        DrillButton(
+                            isRunning = uiState.controls.drillRunning,
+                            onPress = onDrillPress,
+                            onRelease = onDrillRelease,
+                            enabled = !uiState.controls.estop.isLatched
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LedButton(isOn = uiState.controls.ledOn, onToggle = onLedToggle)
                     }
                 }
             }
@@ -310,7 +333,10 @@ private fun LandscapeConsoleLayout(
     onStopClick: () -> Unit,
     onEstopClick: () -> Unit,
     onClearEstopClick: () -> Unit,
-    onLandmarkClick: () -> Unit
+    onLandmarkClick: () -> Unit,
+    onDrillPress: () -> Unit,
+    onDrillRelease: () -> Unit,
+    onLedToggle: () -> Unit
 ) {
     val scrollState = rememberScrollState()
 
@@ -386,6 +412,15 @@ private fun LandscapeConsoleLayout(
                         isPending = uiState.controls.landmark.isPending,
                         onClick = onLandmarkClick
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    DrillButton(
+                        isRunning = uiState.controls.drillRunning,
+                        onPress = onDrillPress,
+                        onRelease = onDrillRelease,
+                        enabled = !uiState.controls.estop.isLatched
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LedButton(isOn = uiState.controls.ledOn, onToggle = onLedToggle)
                 }
             }
 

@@ -118,6 +118,11 @@ status_led:                # RGB module: -, R, G, B
   green: 9
   blue: 11
 
+drill:                     # hold-to-run from the app
+  simulate: true           # no driver or pins decided for the drill yet
+  in1: null                # TBD
+  in2: null                # TBD
+
 battery:
   simulate: true
   source: null             # TBD: null (none) | ads1115

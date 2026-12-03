@@ -38,6 +38,7 @@ class Gateway:
         packet_log=None,
         clock_ms: Callable[[], int] = epoch_ms,
         on_connect: Optional[Callable[[], None]] = None,
+        drill=None,
     ) -> None:
         self.motors = motors
         self.localization = localization
@@ -46,6 +47,8 @@ class Gateway:
         self.packet_log = packet_log
         self.clock_ms = clock_ms
         self.on_connect = on_connect
+        self.drill = drill
+        self.headlamp = False  # operator's LED switch
         self._server: Optional[asyncio.base_events.Server] = None
         self._client: Optional[asyncio.StreamWriter] = None
         self._tasks: set[asyncio.Task] = set()
@@ -96,7 +99,9 @@ class Gateway:
             return
         log.info("client %s", reason)
         client, self._client = self._client, None
+        self.headlamp = False  # so a new client's switches start in step
         try:
+            self._drill_off()
             self.motors.stop()
         finally:
             client.close()
@@ -113,16 +118,31 @@ class Gateway:
             return
         if command.name == "ESTOP":
             self.motors.estop()
+            self._drill_off()
         elif command.name == "STOP":
             self.motors.stop()
+            self._drill_off()
         elif command.name in protocol.DRIVE_COMMANDS:
+            self._drill_off()  # the supply cannot comfortably run both
             self.motors.drive(command.name)
+        elif command.name == "DRILL_ON":
+            idle = self.motors.outputs == (0.0, 0.0) and not self.motors.estop_latched
+            if self.drill and idle:
+                self.drill.on()
+        elif command.name == "DRILL_OFF":
+            self._drill_off()
+        elif command.name in ("LED_ON", "LED_OFF"):
+            self.headlamp = command.name == "LED_ON"
         else:
             event = await asyncio.get_running_loop().run_in_executor(
                 None, self.localization.landmark_set, command.landmark_id
             )
             if event is not None:
                 self.publish_landmark(event)
+
+    def _drill_off(self) -> None:
+        if self.drill:
+            self.drill.off()
 
     def _publish(self, packet: dict) -> None:
         writer = self._client

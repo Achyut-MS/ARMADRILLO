@@ -138,13 +138,35 @@ class ConsoleViewModel(
                 )
 
                 _uiState.update { current ->
-                    current.copy(controls = controlsState)
+                    current.copy(
+                        controls = controlsState.copy(
+                            drillRunning = current.controls.drillRunning,
+                            ledOn = current.controls.ledOn
+                        )
+                    )
                 }
+            }
+        }
+
+        // 4. Drill and LED switches
+        scope.launch {
+            combine(commandDispatcher.drillRunning, commandDispatcher.ledOn, ::Pair).collect { (drill, led) ->
+                _uiState.update { it.copy(controls = it.controls.copy(drillRunning = drill, ledOn = led)) }
             }
         }
     }
 
     // --- UI Interactions ---
+
+    fun onDrillPress() = commandDispatcher.startDrill()
+
+    fun onDrillRelease() = commandDispatcher.stopDrill()
+
+    suspend fun toggleLed() = withContext(Dispatchers.Default) {
+        // A send failure leaves the switch unchanged.
+        runCatching { commandDispatcher.setLed(!commandDispatcher.ledOn.value) }
+    }
+
 
     fun setLayoutMode(mode: ConsoleLayoutMode) {
         _uiState.update { it.copy(layoutMode = mode) }

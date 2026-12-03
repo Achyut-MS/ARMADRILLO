@@ -26,5 +26,7 @@ data class LandmarkButtonState(
 data class ControlsPanelState(
     val drivePad: DrivePadState = DrivePadState(),
     val estop: EstopButtonState = EstopButtonState(),
-    val landmark: LandmarkButtonState = LandmarkButtonState()
+    val landmark: LandmarkButtonState = LandmarkButtonState(),
+    val drillRunning: Boolean = false,
+    val ledOn: Boolean = false
 )

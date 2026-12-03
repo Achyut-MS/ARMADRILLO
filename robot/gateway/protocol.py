@@ -15,7 +15,8 @@ from person1_localization.publisher import PacketPublisher
 
 DRIVE_COMMANDS = ("FORWARD", "REVERSE", "LEFT", "RIGHT")
 STOP_COMMANDS = ("STOP", "ESTOP")
-COMMANDS = DRIVE_COMMANDS + STOP_COMMANDS + ("LANDMARK_SET",)
+AUX_COMMANDS = ("DRILL_ON", "DRILL_OFF", "LED_ON", "LED_OFF")
+COMMANDS = DRIVE_COMMANDS + STOP_COMMANDS + AUX_COMMANDS + ("LANDMARK_SET",)
 
 
 class RejectedCommand(ValueError):

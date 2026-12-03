@@ -41,3 +41,11 @@ Live camera inspection requires high-bandwidth, low-latency video streaming. The
 - **Example**: `{"v":1,"type":"command","sequence":7,"timestamp_ms":0,"command":"LANDMARK_SET","landmark_id":"LM-01"}`
 - **Open point**: App and robot must use the same surveyed landmark ids; nothing in the protocol shares that list.
 - **Update (Dec 2026)**: the app's landmark button now sends `LANDMARK_SET` without `landmark_id`, and the robot applies the next surveyed landmark in listed order.
+
+## Proposal: drill and LED commands
+
+New app-to-robot commands: `DRILL_ON` (repeated every 100 ms while held),
+`DRILL_OFF`, `LED_ON`, `LED_OFF`. The robot stops the drill 250 ms after the last
+`DRILL_ON`, on `STOP`, `ESTOP`, any drive command or a lost link, and refuses it
+while driving or latched. A lost link also switches the LED off. Telemetry adds
+`led_on`, `drill_on` and `drill_simulated`.

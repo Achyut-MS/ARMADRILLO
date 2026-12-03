@@ -182,6 +182,14 @@ class MainActivity : ComponentActivity() {
                             activeViewModel.sendLandmark()
                         }
                     },
+                    onDrillPress = {
+                        replayClient?.pause()
+                        activeViewModel.onDrillPress()
+                    },
+                    onDrillRelease = { activeViewModel.onDrillRelease() },
+                    onLedToggle = {
+                        scope.launch(Dispatchers.Default) { activeViewModel.toggleLed() }
+                    },
                     onSessionSelected = { sessionName ->
                         activeViewModel.updateReplayState { it.copy(selectedSessionName = sessionName) }
                         loadAndPlaySession(sessionName)
