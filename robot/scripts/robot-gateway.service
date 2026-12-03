@@ -6,7 +6,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=simple
 User=@USER@
-SupplementaryGroups=gpio i2c
+SupplementaryGroups=gpio i2c dialout
 WorkingDirectory=@REPO@
 Environment=PYTHONUNBUFFERED=1
 # lgpio writes notification files into its working directory.

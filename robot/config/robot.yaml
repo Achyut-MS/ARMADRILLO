@@ -61,6 +61,8 @@ imu:
 
 gas:
   simulate: true
+  source: ads1115          # ads1115 | glyph (Glyph S3 over USB, MQ-4 only)
+  serial_port: /dev/ttyACM0  # used by source: glyph
   i2c_bus: 1
   adc_address: 0x48        # ADS1115, ADDR to GND
   hazard_confidence: 1.0   # fixed: a threshold trip is not an ML probability
@@ -109,6 +111,12 @@ h2s_test:
   curve_a: 10.0
   curve_b: -1.5
   threshold_ppm: 10.0
+
+status_led:                # RGB module: -, R, G, B
+  simulate: true
+  red: 10
+  green: 9
+  blue: 11
 
 battery:
   simulate: true

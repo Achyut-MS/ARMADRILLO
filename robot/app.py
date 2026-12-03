@@ -109,6 +109,11 @@ def build_gas(cfg: dict) -> tuple:
         if sim:
             volts = cfg["gas_simulation"]["adc_volts"]
             read = volts.__getitem__
+        elif gas.get("source") == "glyph":
+            from .sensors import glyph
+
+            adc = glyph.GlyphAdc(gas["serial_port"])
+            read = adc.read_volts
         else:
             from .sensors.ads1115 import Ads1115
 
@@ -116,18 +121,23 @@ def build_gas(cfg: dict) -> tuple:
             read = adc.read_volts
         sensors = []
         for entry in gas["sensors"]:
-            settings = {k: v for k, v in entry.items() if k != "clean_air_ratio"}
+            settings = {k: v for k, v in entry.items() if k not in ("clean_air_ratio", "fitted")}
+            # A sensor that is not wired up exists only for its test mode.
+            if not sim and not entry.get("fitted", True):
+                if not (gas["h2s_test_mode"] and entry["name"] == "h2s"):
+                    continue
             if sim:
                 settings.update(cfg["gas_simulation"]["calibration"], simulated=True)
             missing = [k for k in ("divider_ratio", "load_resistor_ohm") if settings[k] is None]
             if "divider_ratio" in missing:
                 log.error("gas sensor %s disabled: divider_ratio is TBD", entry["name"])
                 continue
+            rise_alert = settings.get("alert_rise_v") is not None
             if missing:
-                settings["r0_ohm"] = None  # volts only
+                settings["r0_ohm"] = None  # no ppm
                 settings["load_resistor_ohm"] = 0
             untuned = [k for k in ("r0_ohm", "curve_a", "curve_b", "threshold_ppm") if settings[k] is None]
-            if untuned:
+            if untuned and not rise_alert:
                 log.warning("gas sensor %s: TBD %s, no hazards from it", entry["name"], untuned)
             sensors.append(GasSensor(**settings))
         tests = {}
@@ -144,6 +154,21 @@ def build_gas(cfg: dict) -> tuple:
         return None, None
 
 
+def build_status_led(cfg: dict):
+    """Returns the light or None. A light failure never stops driving."""
+
+    led = cfg.get("status_led")
+    if not led or simulated(cfg, "status_led"):
+        return None
+    try:
+        from .status_led import gpio_status_led
+
+        return gpio_status_led(led["red"], led["green"], led["blue"])
+    except Exception:
+        log.exception("status light unavailable")
+        return None
+
+
 def build_battery(cfg: dict, adc):
     from .sensors.battery import Battery
 
@@ -151,13 +176,16 @@ def build_battery(cfg: dict, adc):
     if simulated(cfg, "battery"):
         volts = battery["sim_volts"]
         return Battery(None if volts is None else lambda: volts)
-    if battery["source"] != "ads1115" or adc is None or battery["divider_ratio"] is None:
+    if battery["source"] != "ads1115" or not hasattr(adc, "read_volts") or cfg["gas"].get("source") == "glyph" or battery["divider_ratio"] is None:
         return Battery(None)
     return Battery(lambda: adc.read_volts(battery["channel"]), battery["divider_ratio"])
 
 
 class RobotApp:
-    def __init__(self, cfg, motors, localization, gas, battery, packet_log) -> None:
+    def __init__(
+        self, cfg, motors, localization, gas, battery, packet_log, status_led=None, adc=None
+    ) -> None:
+        self.status_led, self.adc = status_led, adc
         self.cfg, self.motors, self.localization = cfg, motors, localization
         self.gas, self.battery, self.packet_log = gas, battery, packet_log
         gateway = cfg["gateway"]
@@ -178,6 +206,8 @@ class RobotApp:
         self.motors.start_watchdog()
         await self.gateway.start()
         self._tasks = [asyncio.create_task(self._pose_loop()), asyncio.create_task(self._sensor_loop())]
+        if self.status_led:
+            self._tasks.append(asyncio.create_task(self._light_loop()))
 
     async def wait(self) -> None:
         """Returns only if a loop dies, re-raising its error."""
@@ -193,6 +223,10 @@ class RobotApp:
         await asyncio.gather(*self._tasks, return_exceptions=True)
         await self.gateway.close()
         self.motors.close()
+        if self.status_led:
+            self.status_led.close()
+        if hasattr(self.adc, "close"):
+            self.adc.close()
         self._pose_thread.shutdown(wait=False)
         self._sensor_thread.shutdown(wait=False)
         if self.packet_log:
@@ -212,6 +246,16 @@ class RobotApp:
                 failing = True
             deadline = max(deadline + period_s, loop.time() - 1.0)
             await asyncio.sleep(max(0.0, deadline - loop.time()))
+
+    async def _light_loop(self) -> None:
+        async def work() -> None:
+            self.status_led.show(
+                estop=self.motors.estop_latched,
+                gas_alert=bool(self.gas and self.gas.alerting),
+                driving=self.motors.outputs != (0.0, 0.0),
+            )
+
+        await self._every(0.1, work)
 
     async def _pose_loop(self) -> None:
         loop = asyncio.get_running_loop()
@@ -258,7 +302,10 @@ def build(cfg: dict) -> RobotApp:
             resolve(cfg["paths"]["packet_log"]), cfg["packet_log"]["max_bytes"],
             cfg["packet_log"]["backups"],
         )
-        return RobotApp(cfg, motors, localization, gas, build_battery(cfg, adc), packet_log)
+        return RobotApp(
+            cfg, motors, localization, gas, build_battery(cfg, adc), packet_log,
+            status_led=build_status_led(cfg), adc=adc,
+        )
     except BaseException:
         motors.close()
         raise

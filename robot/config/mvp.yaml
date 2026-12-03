@@ -1,0 +1,145 @@
+# ARMADRILLO robot configuration: MVP profile for the parts owned on 2026-12-03.
+# Run with:  robot/.venv/bin/python -m robot --config robot/config/mvp.yaml --with-camera
+# `null` means TBD: not decided or not measured. Do not guess values.
+# "Proposed" comments quote docs/hardware/CONNECTIONS.md; verify before copying.
+
+# true = whole stack runs on a laptop with no hardware.
+# To bring hardware up one subsystem at a time: set this false, then set that
+# subsystem's `simulate: false`.
+simulate_all: false
+
+gateway:
+  host: 0.0.0.0
+  port: 8080
+  state_rate_hz: 10        # must divide localization.update_rate_hz
+  telemetry_rate_hz: 1     # gas and battery are read at this rate
+
+paths:                     # relative to robot/
+  packet_log: logs/packets.log
+  estop_latch: state/estop.latch
+
+packet_log:
+  max_bytes: 5000000
+  backups: 5
+
+motors:
+  simulate: true           # set false only after the driver model and wiring are checked
+  driver_model: TBD        # docs/hardware proposes 2 x DRV8833
+  mode: in_in              # phase_enable (pwm + dir) | in_in (DRV8833 style)
+  # One entry per motor. phase_enable: {pwm: N, dir: N}. in_in: {in1: N, in2: N}.
+  # Add `invert: true` if a motor runs backwards. BCM numbering.
+  # Proposed (in_in): left  {in1: 12, in2: 5}, {in1: 13, in2: 6}
+  #                   right {in1: 18, in2: 16}, {in1: 19, in2: 20}
+  left_channels: [{in1: 12, in2: 5}, {in1: 13, in2: 6}]     # proposed, verify
+  right_channels: [{in1: 18, in2: 16}, {in1: 19, in2: 20}]  # proposed, verify
+  watchdog_ms: 250
+  drive_speed: 0.4         # PWM duty 0..1; keep low on the 2 A supply
+  turn_speed: 0.4
+
+encoders:
+  simulate: true
+  # One entry per encoder: {a: N, b: N, invert: false}. Counts on a side are averaged.
+  # Proposed: left {a: 21, b: 26}, {a: 22, b: 23}; right {a: 24, b: 25}, {a: 27, b: 17}
+  left: []                 # TBD
+  right: []                # TBD
+
+geometry:                  # measure on the built chassis
+  wheel_radius_m: null     # TBD
+  ticks_per_revolution: null  # TBD: full quadrature cycles per wheel revolution
+  track_width_m: null      # TBD
+
+localization:
+  update_rate_hz: 10
+  max_tick_delta: 1000     # per sample; larger jumps are discarded as glitches
+  landmarks_file: config/landmarks.json
+
+imu:
+  simulate: false
+  model: mpu6050           # bno055 | mpu6050 (docs/hardware chose mpu6050)
+  i2c_bus: 1
+  address: null            # null = driver default (BNO055 0x28, MPU-6050 0x68)
+  invert: false            # true if the module is mounted upside down
+
+gas:
+  simulate: false
+  source: glyph            # ads1115 | glyph (Glyph S3 over USB, MQ-4 only)
+  serial_port: /dev/ttyACM0  # used by source: glyph
+  i2c_bus: 1
+  adc_address: 0x48        # ADS1115, ADDR to GND
+  hazard_confidence: 1.0   # fixed: a threshold trip is not an ML probability
+  rearm_fraction: 0.8      # must fall below threshold * this to report again
+  h2s_test_mode: false     # or run with --h2s-test-mode
+  sensors:
+    - name: methane        # MQ-4
+      hazard_class: methane
+      channel: 0
+      divider_ratio: 0.5   # two 10K resistors
+      alert_rise_v: 0.3    # UNTUNED starting value: sensor volts above clean-air baseline
+      load_resistor_ohm: null  # TBD: read it off the module
+      supply_v: 5.0
+      r0_ohm: null         # TBD: scripts/calibrate_gas.py, same day and room as use
+      clean_air_ratio: null  # TBD: Rs/R0 in clean air, from the datasheet
+      curve_a: null        # TBD: ppm = a * (Rs/R0) ^ b, fitted from the datasheet
+      curve_b: null
+      threshold_ppm: null  # TBD: no hazard packets until set
+      preheat_s: 1200      # repo docs: about 20 min
+      already_preheated: false
+    - name: h2s            # MQ-136
+      hazard_class: H2S
+      channel: 1
+      fitted: false        # no MQ-136: appears only with --h2s-test-mode
+      divider_ratio: 1.0   # unused; the test curve is already in sensor volts
+      load_resistor_ohm: 20000  # repo docs: about 20 k; confirm on the module
+      supply_v: 5.0
+      r0_ohm: null         # TBD
+      clean_air_ratio: null  # TBD
+      curve_a: null        # TBD
+      curve_b: null
+      threshold_ppm: null  # TBD
+      preheat_s: 86400     # repo docs: up to 24 h before first use; module guide TBD
+      already_preheated: false
+
+# Used only when gas.simulate is on. NOT real calibration. Every packet built
+# from these is marked simulated.
+gas_simulation:
+  adc_volts: {0: 0.4, 1: 0.4}
+  calibration: {divider_ratio: 1.0, load_resistor_ohm: 20000, r0_ohm: 20000,
+                curve_a: 10.0, curve_b: -1.5, threshold_ppm: 10.0, already_preheated: true}
+
+# Synthetic H2S curve for the demo (never real gas). The shape is a placeholder,
+# NOT derived from the MQ-136 datasheet. Points are [seconds, sensor volts].
+h2s_test:
+  curve: [[0, 0.4], [20, 0.4], [35, 3.5], [50, 3.5], [65, 0.4]]
+  r0_ohm: 20000
+  curve_a: 10.0
+  curve_b: -1.5
+  threshold_ppm: 10.0
+
+status_led:                # RGB module: -, R, G, B
+  simulate: false
+  red: 10
+  green: 9
+  blue: 11
+
+battery:
+  simulate: true
+  source: null             # TBD: null (none) | ads1115
+  channel: 2
+  divider_ratio: null      # TBD
+  sim_volts: null          # set a number to see battery_v in simulation
+
+camera:
+  simulate: false          # true = synthetic test pattern
+  host: 0.0.0.0
+  port: 8081
+  width: 640
+  height: 480
+  fps: 15
+
+simulation:                # sensor simulation only
+  wheel_radius_m: 0.03
+  ticks_per_revolution: 1000
+  track_width_m: 0.15
+  max_speed_m_s: 0.25      # at PWM duty 1.0
+  max_turn_deg_s: 90.0     # with the sides at +1 / -1
+  landmarks: {}              # none: the position is real-robot, so no made-up points

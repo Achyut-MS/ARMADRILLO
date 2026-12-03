@@ -24,6 +24,32 @@ TCP gateway (port 8080), dead reckoning through Person 1's engine in
 - Gas readings are uncertified estimates. They must not be used to decide that
   a space is safe to enter. Never generate real H2S: use test mode.
 
+## MVP build (owned parts, 2026-12-03)
+
+Profile: `config/mvp.yaml`. Gas from a Glyph S3, heading from an MPU-6050,
+distance **estimated from drive commands** (no encoders), RGB status light.
+Not run on hardware yet.
+
+1. Flash `firmware/glyph_mq4/glyph_mq4.ino` to the Glyph S3 and wire the MQ-4
+   (see the sketch's header). Plug the Glyph into a Pi USB port.
+2. RGB module: `-` to GND, R/G/B to GPIO 10/9/11. Add 220 ohm in series with
+   each colour unless the board has its own resistors.
+3. On the Pi: `robot/scripts/install.sh`, then log out and back in. The
+   installed service uses the all-simulated default, so stop it first:
+   `sudo systemctl disable --now robot-gateway robot-camera`.
+4. `robot/.venv/bin/python -m robot --config robot/config/mvp.yaml --with-camera`
+   (add `--h2s-test-mode` for the synthetic H2S demo). Keep the robot still
+   while it starts: the gyro calibrates then.
+5. Motors start **simulated**. After checking the driver model, the pins, the
+   kill switch and with the tracks off the ground, set `motors.simulate: false`.
+
+Methane: after the 20 minute preheat the first 10 readings become the clean-air
+baseline, so start in clean air. A rise of `alert_rise_v` raises a hazard. The
+0.3 V default is untuned, and this is not a ppm measurement or a safety device.
+`already_preheated: true` skips the wait after a restart of a warm sensor.
+
+Status light: green ready, blue driving, red ESTOP or gas alert.
+
 ## Layout
 
 | Folder | Contents |
