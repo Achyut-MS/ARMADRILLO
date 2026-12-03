@@ -12,7 +12,7 @@ RUN_AS="${SUDO_USER:-$USER}"
 sudo apt-get update
 sudo apt-get install -y python3-venv python3-lgpio python3-picamera2 i2c-tools
 sudo raspi-config nonint do_i2c 0
-sudo usermod -aG gpio,i2c,video "$RUN_AS"
+sudo usermod -aG gpio,i2c,video,dialout "$RUN_AS"
 
 # --system-site-packages exposes the apt-only lgpio and picamera2.
 python3 -m venv --system-site-packages "$REPO/robot/.venv"

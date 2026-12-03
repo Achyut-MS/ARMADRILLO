@@ -1,19 +1,43 @@
 # ARMADRILLO — Shopping List (Prototype)
 
-Last updated: 2026-11-30. Prices are from robu.in search results and product pages where noted. Re-check stock and price before buying.
+Last updated: 2026-12-03. Prices are from robu.in search results and product pages where noted. Re-check stock and price before buying.
 
 ---
 
 ## A. Already owned
 
-| Item | Qty | Notes |
-|---|---|---|
-| Raspberry Pi 5 | 1 | |
-| Pi 5 official power supply (5.1 V, 5 A) | 1 | Pi only |
-| 5 V DC power box, 2 A | 1 | Motor supply for light tests only |
-| 5 V DC gear motor (micro:bit TT style, 200 RPM, 1:48) | 1 (or 4 — confirm) | Need 4 total. Confirm how many are owned |
-| Raspberry Pi camera module | 1 | |
-| Android phone | 1 | Operator screen (assumed) |
+Updated 2026-12-03. "First" = used in the minimum viable product (MVP).
+
+| Item | Qty | Job | Version |
+|---|---|---|---|
+| Raspberry Pi 5 | 1 | Main computer | First |
+| Pi 5 official power supply (5.1 V, 5 A) | 1 | Powers the Pi only | First |
+| microSD card | 1 | Operating system | First |
+| Raspberry Pi camera module + Pi 5 ribbon cable | 1 | Live video | First |
+| MPU-6050 IMU | 1 | Heading | First |
+| DC geared motors | 4 | Drive | First |
+| Motor drivers (model to confirm) | 2 | Two motors each | First |
+| 5 V DC supply, 2 A | 1 | Motor power, light tests only | First |
+| DC barrel jack to screw terminal adapter | 1 | Connects the motor supply to wires | First |
+| Kill switch | 1 | Cuts motor power | First |
+| MQ-4 gas sensor module | 1 | Methane | First |
+| Glyph S3 (ESP32-S3) | 1 | Reads the MQ-4, connects to the Pi over USB | First |
+| USB data cable | 1 | Glyph to Pi | First |
+| 10K resistors | 4 (2 used) | MQ-4 voltage divider | First |
+| Breadboard | 1 | Holds the connections | First |
+| Jumper wires | 1 set | Wiring | First |
+| Android phone (confirm) | 1 | Operator app | First |
+| RGB LED module (pins -, R, G, B) | 1 | Status light | Proposed for first |
+| Assorted resistors (1E to 1M, includes 220E) | 1 box | 3 x 220E if the LED board has no resistors | With the LED |
+| DC geared motor for the drill | 1 | Debris head | Later |
+
+**MVP limits**
+- No encoders: distance on the map is estimated from drive commands.
+- No MQ-136: H2S is simulated.
+- No fuse or motor-input pull-down resistors: keep the tracks off the ground and watch for heat.
+- Chassis and drill head: not confirmed as owned.
+
+**Still to confirm:** motor driver model, drill motor voltage, whether the status light is in the first version.
 
 ---
 
@@ -27,18 +51,15 @@ Last updated: 2026-11-30. Prices are from robu.in search results and product pag
 
 ## C. Still to buy (not yet checked)
 
+None of these are needed for the MVP.
+
 | Item | Qty | Status | Notes |
 |---|---|---|---|
-| 5 V DC gear motor (200 RPM, 1:48) | 3 more (if only 1 owned) | Listing: "Pair 5V 200RPM Microbit TT DC motor 148" (robu.in). Stock/price not checked | Listing page was blocked (403) when fetched. Check manually. Confirm 1:48 ratio. |
 | IR optical slotted switch (photointerrupter) | 8 | Not checked | For encoders. 2 per motor. |
 | 40-slot encoder disc | 4 | Print in PLA | Not bought — design only |
-| MPU-6050 6-axis IMU module | 1 | Not checked | |
-| MQ-4 methane gas sensor module | 1 | Not checked | |
 | MQ-136 H2S gas sensor module | 1 | Not checked | Check onboard load resistor (~20 kΩ spec) |
-| ADS1115 16-bit I2C ADC module | 1 | Not checked | For gas and battery voltage readings |
+| ADS1115 16-bit I2C ADC module | 1 | Not checked | For gas and battery readings. The MVP uses the Glyph S3 for the MQ-4 instead |
 | White LED, 2 W, with heatsink | 1 | Search open | Check if driver is included |
-| Jumper wires (M-F and M-M) | 1 set each | Not checked | |
-| Hardwired kill switch (latching, mushroom) | 1 | Not decided | Required before any powered run |
 | Power cable (bench to crawler) | 1 | Not decided | Size depends on length (open item O1) |
 
 ---

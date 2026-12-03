@@ -29,6 +29,10 @@ class GasSensor:
     preheat_s: float = 0.0
     already_preheated: bool = False
     simulated: bool = False
+    # Uncalibrated alert: sensor volts above the clean-air baseline, which is the
+    # mean of the first `baseline_samples` readings after preheat.
+    alert_rise_v: Optional[float] = None
+    baseline_samples: int = 10
 
 
 @dataclass(frozen=True)
@@ -80,6 +84,11 @@ class GasMonitor:
         self._test_modes = test_modes or {}
         self._started = clock()
         self._tripped: set[str] = set()
+        self._baseline_readings: dict[str, list[float]] = {}
+
+    @property
+    def alerting(self) -> bool:
+        return bool(self._tripped)
 
     def rearm(self) -> None:
         """Report still-active hazards again (a new client has not seen them)."""
@@ -116,15 +125,30 @@ class GasMonitor:
         if remaining:
             values[f"{name}_preheat_remaining_s"] = round(remaining)
             return
+        if not test and sensor.alert_rise_v is not None:
+            self._check_rise(sensor, volts, values, hazards)
+            return
         rs = sensor_resistance(volts, sensor.supply_v, sensor.load_resistor_ohm)
         if rs is None or None in (r0, a, b):
             return
         ppm = a * (rs / r0) ** b
         values[f"{name}_ppm"] = round(ppm, 1)
-        if threshold is None:
-            return
-        if ppm >= threshold and name not in self._tripped:
-            self._tripped.add(name)
+        if threshold is not None:
+            self._trip(sensor, ppm, threshold, simulated, hazards)
+
+    def _check_rise(self, sensor: GasSensor, volts: float, values: dict, hazards: list) -> None:
+        readings = self._baseline_readings.setdefault(sensor.name, [])
+        if len(readings) < sensor.baseline_samples:
+            readings.append(volts)
+            if len(readings) < sensor.baseline_samples:
+                return
+        baseline = sum(readings) / len(readings)
+        values[f"{sensor.name}_baseline_v"] = round(baseline, 4)
+        self._trip(sensor, volts - baseline, sensor.alert_rise_v, sensor.simulated, hazards)
+
+    def _trip(self, sensor, level: float, threshold: float, simulated: bool, hazards: list) -> None:
+        if level >= threshold and sensor.name not in self._tripped:
+            self._tripped.add(sensor.name)
             hazards.append(Hazard(sensor.hazard_class, self._confidence, simulated))
-        elif ppm < threshold * self._rearm_fraction:
-            self._tripped.discard(name)
+        elif level < threshold * self._rearm_fraction:
+            self._tripped.discard(sensor.name)
