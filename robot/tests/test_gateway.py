@@ -30,12 +30,26 @@ class RecordingMotors:
 class RecordingLocalization:
     def __init__(self):
         self.landmarks = []
+        self.reset_calls = 0
+        self.last_landmark_ignored = None
+        self.landmark_ignored_count = 0
+        self.landmark_next_index = 0
+        self.landmark_total = 1
 
     def landmark_set(self, landmark_id):
         self.landmarks.append(landmark_id)
         if landmark_id == "LM-01":
+            self.last_landmark_ignored = None
+            self.landmark_next_index = 1
             return LandmarkApplied(2000, "LM-01", 1.0, 2.0, 0.5)
+        self.landmark_ignored_count += 1
+        self.last_landmark_ignored = f"unknown landmark_id: {landmark_id!r}"
         return None
+
+    def reset_landmarks(self):
+        self.reset_calls += 1
+        self.landmark_next_index = 0
+        self.last_landmark_ignored = None
 
 
 @contextlib.asynccontextmanager
@@ -176,3 +190,23 @@ def test_inbound_and_outbound_packets_are_logged(tmp_path):
     log.close()
     text = (tmp_path / "packets.log").read_text()
     assert 'RX {"in":1}' in text and 'TX {"out":1}' in text
+
+
+def test_landmark_reset_and_ignored_landmark_telemetry():
+    async def body():
+        async with running() as (gateway, _, localization):
+            client = await Client.connect(gateway.port)
+
+            await client.send(command("LANDMARK_SET", landmark_id="NOPE"))
+            ignored = await client.receive_type("telemetry")
+            assert ignored["telemetry"]["landmark_ignored"] is True
+            assert "NOPE" in ignored["telemetry"]["landmark_ignored_reason"]
+            assert ignored["telemetry"]["landmark_ignored_count"] == 1
+
+            await client.send(command("LANDMARK_RESET"))
+            reset = await client.receive_type("telemetry")
+            assert reset["telemetry"]["landmark_reset"] is True
+            assert reset["telemetry"]["landmark_next_index"] == 0
+            assert localization.reset_calls == 1
+
+    run(body())

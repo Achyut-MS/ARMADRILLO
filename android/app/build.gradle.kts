@@ -52,7 +52,7 @@ android {
             isReturnDefaultValues = true
             all {
                 it.useJUnitPlatform()
-                it.jvmArgs("-Dfile.encoding=UTF-8")
+                it.jvmArgs("-Dfile.encoding=UTF-8", "-Dsun.jnu.encoding=UTF-8")
                 val kotlinTestClasses = layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest")
                 val kotlinClasses = layout.buildDirectory.dir("tmp/kotlin-classes/debug")
                 it.testClassesDirs = it.testClassesDirs + files(kotlinTestClasses)

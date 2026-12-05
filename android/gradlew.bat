@@ -28,6 +28,34 @@ if "%OS%"=="Windows_NT" setlocal
 
 set DIRNAME=%~dp0
 if "%DIRNAME%"=="" set DIRNAME=.
+
+@rem Check if workspace path contains non-ASCII characters that corrupt JVM @argfile on Windows
+if defined ARMADILLO_SUBST_ACTIVE goto :checkUnicodeDone
+set "HAS_UNICODE=0"
+for /f "delims=" %%u in ('powershell -NoProfile -Command "if ('%~dp0' -match '[^\x00-\x7F]') { Write-Output 1 } else { Write-Output 0 }" 2^>nul') do set "HAS_UNICODE=%%u"
+if not "%HAS_UNICODE%"=="1" goto :checkUnicodeDone
+
+for %%d in (Z Y X W V U T S R Q P O N M L K J I H G F E D) do (
+    if not exist %%d:\ (
+        subst %%d: "%~dp0.." >nul 2>&1
+        if exist %%d:\android\gradlew.bat (
+            set "ARMADILLO_DRIVE=%%d"
+            goto :runSubst
+        )
+    )
+)
+goto :checkUnicodeDone
+
+:runSubst
+set "ARMADILLO_SUBST_ACTIVE=1"
+pushd %ARMADILLO_DRIVE%:\android
+call gradlew.bat %*
+set "SUBST_EXIT_CODE=%errorlevel%"
+popd
+subst %ARMADILLO_DRIVE%: /d >nul 2>&1
+exit /b %SUBST_EXIT_CODE%
+
+:checkUnicodeDone
 @rem This is normally unused
 set APP_BASE_NAME=%~n0
 set APP_HOME=%DIRNAME%

@@ -40,14 +40,15 @@ import org.armadillo.mobile.feature.console.SettingsState
 import org.armadillo.mobile.feature.map.MapGestureController
 import org.armadillo.mobile.ui.components.AlertsBar
 import org.armadillo.mobile.ui.components.CameraFeedPanel
-import org.armadillo.mobile.ui.components.DrillButton
-import org.armadillo.mobile.ui.components.LedButton
 import org.armadillo.mobile.ui.components.ConnectionBanner
+import org.armadillo.mobile.ui.components.DrillButton
 import org.armadillo.mobile.ui.components.DriveDirection
 import org.armadillo.mobile.ui.components.DrivePad
 import org.armadillo.mobile.ui.components.EstopButton
 import org.armadillo.mobile.ui.components.HazardListPanel
 import org.armadillo.mobile.ui.components.LandmarkButton
+import org.armadillo.mobile.ui.components.LandmarkResetButton
+import org.armadillo.mobile.ui.components.LedButton
 import org.armadillo.mobile.ui.components.MapCanvas
 import org.armadillo.mobile.ui.components.PacketStatsPanel
 import org.armadillo.mobile.ui.components.TelemetryPanel
@@ -62,11 +63,12 @@ fun ConsoleScreen(
     uiState: ConsoleUiState,
     gestureController: MapGestureController,
     onDirectionPress: (DriveDirection) -> Unit,
-    onDirectionRelease: () -> Unit,
+    onDirectionRelease: (DriveDirection) -> Unit,
     onStopClick: () -> Unit,
     onEstopClick: () -> Unit,
     onClearEstopClick: () -> Unit = {},
     onLandmarkClick: () -> Unit,
+    onLandmarkResetClick: () -> Unit = {},
     onSessionSelected: (String) -> Unit,
     onSpeedChanged: (Double) -> Unit,
     onPauseToggle: () -> Unit,
@@ -136,6 +138,7 @@ fun ConsoleScreen(
                             onEstopClick = onEstopClick,
                             onClearEstopClick = onClearEstopClick,
                             onLandmarkClick = onLandmarkClick,
+                            onLandmarkResetClick = onLandmarkResetClick,
                             onDrillPress = onDrillPress,
                             onDrillRelease = onDrillRelease,
                             onLedToggle = onLedToggle
@@ -150,6 +153,7 @@ fun ConsoleScreen(
                             onEstopClick = onEstopClick,
                             onClearEstopClick = onClearEstopClick,
                             onLandmarkClick = onLandmarkClick,
+                            onLandmarkResetClick = onLandmarkResetClick,
                             onDrillPress = onDrillPress,
                             onDrillRelease = onDrillRelease,
                             onLedToggle = onLedToggle
@@ -185,11 +189,12 @@ private fun PortraitConsoleLayout(
     uiState: ConsoleUiState,
     gestureController: MapGestureController,
     onDirectionPress: (DriveDirection) -> Unit,
-    onDirectionRelease: () -> Unit,
+    onDirectionRelease: (DriveDirection) -> Unit,
     onStopClick: () -> Unit,
     onEstopClick: () -> Unit,
     onClearEstopClick: () -> Unit,
     onLandmarkClick: () -> Unit,
+    onLandmarkResetClick: () -> Unit,
     onDrillPress: () -> Unit,
     onDrillRelease: () -> Unit,
     onLedToggle: () -> Unit
@@ -302,22 +307,16 @@ private fun PortraitConsoleLayout(
                         modifier = Modifier.weight(1.1f)
                     )
 
-                    // Landmark Button
-                    Column(modifier = Modifier.weight(0.9f)) {
-                        LandmarkButton(
-                            isPending = uiState.controls.landmark.isPending,
-                            onClick = onLandmarkClick
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        DrillButton(
-                            isRunning = uiState.controls.drillRunning,
-                            onPress = onDrillPress,
-                            onRelease = onDrillRelease,
-                            enabled = !uiState.controls.estop.isLatched
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        LedButton(isOn = uiState.controls.ledOn, onToggle = onLedToggle)
-                    }
+                    // Landmark + Auxiliary Controls
+                    LandmarkAndAuxControls(
+                        uiState = uiState,
+                        onLandmarkClick = onLandmarkClick,
+                        onLandmarkResetClick = onLandmarkResetClick,
+                        onDrillPress = onDrillPress,
+                        onDrillRelease = onDrillRelease,
+                        onLedToggle = onLedToggle,
+                        modifier = Modifier.weight(0.9f)
+                    )
                 }
             }
         }
@@ -329,11 +328,12 @@ private fun LandscapeConsoleLayout(
     uiState: ConsoleUiState,
     gestureController: MapGestureController,
     onDirectionPress: (DriveDirection) -> Unit,
-    onDirectionRelease: () -> Unit,
+    onDirectionRelease: (DriveDirection) -> Unit,
     onStopClick: () -> Unit,
     onEstopClick: () -> Unit,
     onClearEstopClick: () -> Unit,
     onLandmarkClick: () -> Unit,
+    onLandmarkResetClick: () -> Unit,
     onDrillPress: () -> Unit,
     onDrillRelease: () -> Unit,
     onLedToggle: () -> Unit
@@ -407,21 +407,15 @@ private fun LandscapeConsoleLayout(
                     modifier = Modifier.weight(1.1f)
                 )
 
-                Column(modifier = Modifier.weight(0.9f)) {
-                    LandmarkButton(
-                        isPending = uiState.controls.landmark.isPending,
-                        onClick = onLandmarkClick
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    DrillButton(
-                        isRunning = uiState.controls.drillRunning,
-                        onPress = onDrillPress,
-                        onRelease = onDrillRelease,
-                        enabled = !uiState.controls.estop.isLatched
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    LedButton(isOn = uiState.controls.ledOn, onToggle = onLedToggle)
-                }
+                LandmarkAndAuxControls(
+                    uiState = uiState,
+                    onLandmarkClick = onLandmarkClick,
+                    onLandmarkResetClick = onLandmarkResetClick,
+                    onDrillPress = onDrillPress,
+                    onDrillRelease = onDrillRelease,
+                    onLedToggle = onLedToggle,
+                    modifier = Modifier.weight(0.9f)
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -478,5 +472,37 @@ private fun TabItem(
                 )
             )
         }
+    }
+}
+
+@Composable
+private fun LandmarkAndAuxControls(
+    uiState: ConsoleUiState,
+    onLandmarkClick: () -> Unit,
+    onLandmarkResetClick: () -> Unit,
+    onDrillPress: () -> Unit,
+    onDrillRelease: () -> Unit,
+    onLedToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+    ) {
+        LandmarkButton(
+            isPending = uiState.controls.landmark.isPending,
+            onClick = onLandmarkClick
+        )
+        LandmarkResetButton(onClick = onLandmarkResetClick)
+        DrillButton(
+            isRunning = uiState.controls.drillRunning,
+            onPress = onDrillPress,
+            onRelease = onDrillRelease,
+            enabled = !uiState.controls.estop.isLatched
+        )
+        LedButton(
+            isOn = uiState.controls.ledOn,
+            onToggle = onLedToggle
+        )
     }
 }

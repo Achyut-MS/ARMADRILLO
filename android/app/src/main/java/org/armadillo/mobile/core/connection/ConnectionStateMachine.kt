@@ -21,7 +21,7 @@ enum class ConnectionState {
 }
 
 class ConnectionStateMachine(
-    val transportClient: TransportClient,
+    transportClient: TransportClient,
     val sessionRepository: SessionRepository,
     var staleTimeoutMs: Long = 1500L,
     var autoReconnectEnabled: Boolean = true,
@@ -31,6 +31,8 @@ class ConnectionStateMachine(
     val clock: () -> Long = { System.currentTimeMillis() },
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 ) {
+    var transportClient: TransportClient = transportClient
+
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
 
@@ -43,6 +45,7 @@ class ConnectionStateMachine(
     private var currentBackoffMs: Long = initialBackoffMs
 
     private var reconnectJob: Job? = null
+    private var linkJob: Job? = null
     private var tickerJob: Job? = null
     private var lastSeenHazardCount = 0
 
@@ -62,11 +65,7 @@ class ConnectionStateMachine(
 
     init {
         // 1. Observe link events
-        scope.launch {
-            transportClient.linkEvents.collect { event ->
-                handleLinkEvent(event)
-            }
-        }
+        setTransport(transportClient)
 
         // 2. Observe AppState from SessionRepository
         scope.launch {
@@ -84,6 +83,16 @@ class ConnectionStateMachine(
                     checkStaleness()
                     delay(200L)
                 }
+            }
+        }
+    }
+
+    fun setTransport(newClient: TransportClient) {
+        transportClient = newClient
+        linkJob?.cancel()
+        linkJob = scope.launch {
+            newClient.linkEvents.collect { event ->
+                handleLinkEvent(event)
             }
         }
     }
@@ -255,6 +264,7 @@ class ConnectionStateMachine(
     fun onSessionReset(reason: String = "Operator started new session") {
         lastObservedSequence = null
         lastStatePacketReceivedTimeMs = null
+        sessionRepository.startNewSession()
         addAlert(SystemAlert.SequenceReset(reason = reason, timestampMs = clock()))
     }
 

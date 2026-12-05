@@ -16,8 +16,12 @@ moves the sequence to the landmark after it. The app code can send it, but the
 current button does not. The field is still a proposal for **Person 1**.
 
 The Pi cannot detect where it is: a missed or double press shifts every later
-landmark until the gateway restarts. The app does not show a pending state for a
-bare press, and nothing tells the operator that a press was ignored.
+landmark until `LANDMARK_RESET` (or a gateway restart). When a `LANDMARK_SET`
+press is ignored (unknown id or exhausted list), the gateway publishes telemetry
+keys `landmark_ignored: true`, `landmark_ignored_reason`, and
+`landmark_ignored_count` so the app can alert the operator. `LANDMARK_RESET`
+restarts the sequence at index `0` and publishes `landmark_reset: true`,
+`landmark_next_index`, and `landmark_total`.
 
 ## 2. `simulated` flag
 
@@ -48,6 +52,9 @@ The robot publishes `telemetry.estop_latched` so the state is visible.
 | `methane_simulated`, `h2s_simulated` | boolean | simulated or test-mode values |
 | `battery_v` | volts | a battery source exists |
 | `estop_latched` | boolean | always |
+| `led_on`, `drill_on`, `drill_simulated` | boolean | always (`drill_simulated` only when simulated) |
+| `landmark_ignored`, `landmark_ignored_reason`, `landmark_ignored_count` | boolean / string / int | emitted on ignored `LANDMARK_SET` |
+| `landmark_reset`, `landmark_next_index`, `landmark_total` | boolean / int / int | emitted on `LANDMARK_RESET` |
 
 ## 5. Hazard `class` and `confidence`
 
@@ -57,7 +64,10 @@ trips. Classes are `methane` and `H2S` (as in `tools/fake_robot`).
 `04-gas-sensor-demo-plan.md` still describes an ML classification step, so say
 in the demo and report that there is none.
 
-## 6. `DEBRIS_ACTUATE`
+## 6. `DRILL_ON`, `DRILL_OFF`, `LED_ON`, `LED_OFF` (replacing `DEBRIS_ACTUATE`)
 
-Listed in `tools/fake_robot` and contract-proposals.md, not in Mapping Split
-section 6. The robot rejects it and logs it. The debris head is not driven.
+`DEBRIS_ACTUATE` (from `tools/fake_robot`) is still rejected and logged. The
+debris drill and headlamp use `DRILL_ON` (hold-to-run with 250 ms watchdog),
+`DRILL_OFF`, `LED_ON`, and `LED_OFF`, with state reported in `telemetry`
+(`drill_on`, `drill_simulated`, `led_on`). Proposal needs sign-off from
+**Person 1**.

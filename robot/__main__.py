@@ -17,10 +17,14 @@ async def run(cfg: dict) -> None:
     app = build(cfg)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
-    for number in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(number, stop.set)
-    # The only ESTOP clear path: a local signal (scripts/clear_estop.sh).
-    loop.add_signal_handler(signal.SIGUSR1, app.motors.clear_estop)
+    try:
+        for number in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(number, stop.set)
+        if hasattr(signal, "SIGUSR1"):
+            # The only ESTOP clear path: a local signal (scripts/clear_estop.sh).
+            loop.add_signal_handler(signal.SIGUSR1, app.motors.clear_estop)
+    except NotImplementedError:
+        pass
     try:
         await app.start()
         stopping = asyncio.create_task(stop.wait())

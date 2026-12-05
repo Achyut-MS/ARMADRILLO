@@ -5,9 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CropFree
@@ -37,11 +41,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
+import kotlin.math.roundToInt
 import org.armadillo.mobile.feature.map.HazardMarkerRender
 import org.armadillo.mobile.feature.map.LandmarkMarkerRender
 import org.armadillo.mobile.feature.map.MapColor
 import org.armadillo.mobile.feature.map.MapGestureController
 import org.armadillo.mobile.feature.map.MapRenderModel
+import org.armadillo.mobile.feature.map.RobotMarkerRender
 import org.armadillo.mobile.feature.map.StrokeStyle
 import org.armadillo.mobile.ui.theme.AccentCyan
 import org.armadillo.mobile.ui.theme.AccentPurple
@@ -286,6 +293,12 @@ fun MapCanvas(
             )
         }
 
+        // Floating Heading Compass HUD (TopStart)
+        HeadingCompassHud(
+            robotMarker = renderModel.robotMarker,
+            modifier = Modifier.align(Alignment.TopStart)
+        )
+
         // Floating Map Controls (Follow & Reset)
         Surface(
             color = DarkSurface.copy(alpha = 0.85f),
@@ -318,6 +331,128 @@ fun MapCanvas(
                     Icon(
                         imageVector = Icons.Default.CropFree,
                         contentDescription = "Reset View (Fit to bounds)"
+                    )
+                }
+            }
+        }
+    }
+}
+
+fun getSectorLabel(worldDeg: Double): String {
+    val norm = (((worldDeg % 360.0) + 360.0) % 360.0)
+    return when {
+        norm >= 337.5 || norm < 22.5 -> "FWD (+X)"
+        norm >= 22.5 && norm < 67.5 -> "FWD-L"
+        norm >= 67.5 && norm < 112.5 -> "LEFT (+Y)"
+        norm >= 112.5 && norm < 157.5 -> "REV-L"
+        norm >= 157.5 && norm < 202.5 -> "REV (-X)"
+        norm >= 202.5 && norm < 247.5 -> "REV-R"
+        norm >= 247.5 && norm < 292.5 -> "RIGHT (-Y)"
+        else -> "FWD-R"
+    }
+}
+
+@Composable
+fun HeadingCompassHud(
+    robotMarker: RobotMarkerRender?,
+    modifier: Modifier = Modifier
+) {
+    if (robotMarker == null) return
+
+    val worldDeg = if (robotMarker.worldHeadingDeg != 0.0) {
+        robotMarker.worldHeadingDeg
+    } else {
+        (((-robotMarker.headingDeg % 360.0) + 360.0) % 360.0)
+    }
+    val screenDeg = robotMarker.headingDeg
+    val isStale = robotMarker.isStale
+    val sector = getSectorLabel(worldDeg)
+    val degInt = (((worldDeg % 360.0) + 360.0) % 360.0).roundToInt()
+    val degStr = String.format(Locale.US, "%03d°", degInt)
+
+    Surface(
+        color = DarkSurface.copy(alpha = 0.88f),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (isStale) StatusAmber.copy(alpha = 0.8f) else DarkBorder),
+        modifier = modifier
+            .testTag("map_heading_compass_hud")
+            .padding(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            // Miniature circular compass dial
+            Canvas(modifier = Modifier.size(28.dp).testTag("compass_dial")) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val radius = size.minDimension / 2f - 2f
+
+                // Outer bezel
+                drawCircle(
+                    color = if (isStale) StatusAmber.copy(alpha = 0.4f) else DarkBorder,
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = 1.5f)
+                )
+
+                // Robot orientation needle
+                rotate(degrees = screenDeg, pivot = center) {
+                    val needlePath = Path().apply {
+                        moveTo(center.x, center.y - radius + 2f)
+                        lineTo(center.x + 3.5f, center.y + 4f)
+                        lineTo(center.x, center.y + 2f)
+                        lineTo(center.x - 3.5f, center.y + 4f)
+                        close()
+                    }
+                    drawPath(
+                        path = needlePath,
+                        color = if (isStale) StatusAmber else AccentCyan
+                    )
+                }
+
+                // Center pivot
+                drawCircle(
+                    color = if (isStale) StatusAmber else Color.White,
+                    radius = 2f,
+                    center = center
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = degStr,
+                        style = TextStyle(
+                            color = if (isStale) StatusAmber else TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        ),
+                        modifier = Modifier.testTag("compass_heading_text")
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = sector,
+                        style = TextStyle(
+                            color = if (isStale) StatusAmber.copy(alpha = 0.8f) else AccentCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace
+                        ),
+                        modifier = Modifier.testTag("compass_sector_text")
+                    )
+                }
+                if (isStale) {
+                    Text(
+                        text = "STALE HEADING",
+                        style = TextStyle(
+                            color = StatusAmber,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
                     )
                 }
             }

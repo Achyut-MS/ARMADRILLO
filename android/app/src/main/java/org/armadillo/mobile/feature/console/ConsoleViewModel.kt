@@ -2,8 +2,12 @@ package org.armadillo.mobile.feature.console
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 import org.armadillo.mobile.core.connection.ConnectionState
 import org.armadillo.mobile.core.connection.ConnectionStateMachine
+import org.armadillo.mobile.core.connection.SystemAlert
 import org.armadillo.mobile.core.control.*
 import org.armadillo.mobile.core.math.ViewportState
 import org.armadillo.mobile.core.model.CommandType
@@ -28,6 +32,9 @@ class ConsoleViewModel(
     private val _uiState = MutableStateFlow(ConsoleUiState(videoSource = videoSource, debrisAssist = debrisAssist))
     val uiState: StateFlow<ConsoleUiState> = _uiState.asStateFlow()
 
+    private val _operatorAlerts = MutableStateFlow<List<SystemAlert>>(emptyList())
+    private var lastLandmarkIgnoredCount = 0L
+
     init {
         // 1. Observe AppState from SessionRepository and Viewport changes from MapGestureController
         scope.launch {
@@ -35,6 +42,22 @@ class ConsoleViewModel(
                 sessionRepository.appState,
                 mapGestureController.viewportFlow
             ) { appState, viewport ->
+                // Clear explicit-id pending landmarks once applied event arrives from robot
+                appState.landmarks.forEach { commandDispatcher.onLandmarkApplied(it.id) }
+
+                // Surface ignored-landmark alerts when robot telemetry reports an increment
+                val ignoredCount = (appState.telemetry["landmark_ignored_count"] as? JsonPrimitive)?.longOrNull ?: 0L
+                if (ignoredCount > lastLandmarkIgnoredCount) {
+                    lastLandmarkIgnoredCount = ignoredCount
+                    val reason = (appState.telemetry["landmark_ignored_reason"] as? JsonPrimitive)?.contentOrNull
+                        ?: "Landmark press ignored by robot"
+                    val alert = SystemAlert.LandmarkIgnored(
+                        reason = reason,
+                        timestampMs = System.currentTimeMillis()
+                    )
+                    _operatorAlerts.update { current -> (listOf(alert) + current).take(5) }
+                }
+
                 val latestState = appState.latestState
 
                 val connState = connectionStateMachine.connectionState.value
@@ -82,14 +105,15 @@ class ConsoleViewModel(
                 }
         }
 
-        // 2. Observe ConnectionStateMachine
+        // 2. Observe ConnectionStateMachine & operator alerts
         scope.launch {
             combine(
                 connectionStateMachine.connectionState,
-                connectionStateMachine.alerts
-            ) { connState, alertsList ->
-                Pair(connState, alertsList)
-            }.conflate().collect { (connState, alertsList) ->
+                connectionStateMachine.alerts,
+                _operatorAlerts
+            ) { connState, alertsList, operatorAlerts ->
+                Triple(connState, alertsList, operatorAlerts)
+            }.conflate().collect { (connState, alertsList, operatorAlerts) ->
                 val banner = ConnectionBannerState(
                     connectionState = connState,
                     ageOfLastFixMs = connectionStateMachine.ageOfLastFixMs,
@@ -99,7 +123,7 @@ class ConsoleViewModel(
                 _uiState.update { current ->
                     current.copy(
                         connectionBanner = banner,
-                        alerts = alertsList
+                        alerts = (operatorAlerts + alertsList).sortedByDescending { it.timestampMs }
                     )
                 }
             }
@@ -112,13 +136,11 @@ class ConsoleViewModel(
                 commandDispatcher.pendingLandmarks,
                 commandDispatcher.estopDeliveryStatus
             ) { mState, pLandmarks, deliveryStatus ->
-                Triple(mState, pLandmarks, deliveryStatus)
-            }.conflate().collect { (mState, pLandmarks, deliveryStatus) ->
                 val activeCmd = if (mState is MotionState.Driving) mState.command else null
                 val isControlLost = mState is MotionState.ControlLost
                 val isEstopLatched = mState is MotionState.EstopLatched
 
-                val controlsState = ControlsPanelState(
+                ControlsPanelState(
                     drivePad = DrivePadState(
                         activeCommand = activeCmd,
                         motionState = mState,
@@ -136,7 +158,7 @@ class ConsoleViewModel(
                         isPending = pLandmarks.isNotEmpty()
                     )
                 )
-
+            }.conflate().collect { controlsState ->
                 _uiState.update { current ->
                     current.copy(
                         controls = controlsState.copy(
@@ -211,15 +233,21 @@ class ConsoleViewModel(
         }
         val latest = sessionRepository.appState.value.latestState ?: return@withContext
         commandDispatcher.sendLandmarkSet(landmarkId) ?: return@withContext
-        sessionRepository.addLocalLandmark(
-            LandmarkAppliedEvent(
-                name = "Operator landmark",
-                id = landmarkId,
-                x_m = latest.position.x_m,
-                y_m = latest.position.y_m,
-                correction_m = latest.drift_since_anchor_m ?: 0.0
+        if (sessionRepository.transportClient is org.armadillo.mobile.core.transport.ReplayTransportClient) {
+            sessionRepository.addLocalLandmark(
+                LandmarkAppliedEvent(
+                    name = "Operator landmark",
+                    id = landmarkId,
+                    x_m = latest.position.x_m,
+                    y_m = latest.position.y_m,
+                    correction_m = latest.drift_since_anchor_m ?: 0.0
+                )
             )
-        )
+        }
+    }
+
+    suspend fun resetLandmarks() = withContext(Dispatchers.Default) {
+        commandDispatcher.sendLandmarkReset()
     }
 
     fun updateReplayState(transform: (ReplayModeState) -> ReplayModeState) {
@@ -246,6 +274,8 @@ class ConsoleViewModel(
     }
 
     fun startNewSession() {
+        _operatorAlerts.value = emptyList()
+        lastLandmarkIgnoredCount = 0L
         sessionRepository.startNewSession()
         connectionStateMachine.onSessionReset()
     }

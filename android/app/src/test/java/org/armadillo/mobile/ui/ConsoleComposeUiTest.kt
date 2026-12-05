@@ -215,4 +215,84 @@ class ConsoleComposeUiTest {
         assertTrue(height > 0, "Map node must have height > 0 in landscape, but was $height")
         composeTestRule.onNodeWithTag("landscape_console_layout").assertExists()
     }
+
+    @Test
+    fun headingCompassHud_isDisplayed_whenRobotStateAvailable() {
+        val robotMarker = org.armadillo.mobile.feature.map.RobotMarkerRender(
+            screenPosition = org.armadillo.mobile.core.math.ScreenPoint(100f, 100f),
+            headingDeg = 270f,
+            polygonVertices = emptyList(),
+            isStale = false,
+            fillColor = org.armadillo.mobile.feature.map.MapColor.RobotVibrant,
+            strokeColor = org.armadillo.mobile.feature.map.MapColor.Black,
+            worldHeadingDeg = 90.0
+        )
+        val uiState = ConsoleUiState(
+            map = org.armadillo.mobile.feature.map.MapRenderModel(
+                robotMarker = robotMarker
+            )
+        )
+        composeTestRule.setContent {
+            ArmadilloTheme {
+                ConsoleScreen(
+                    uiState = uiState,
+                    gestureController = MapGestureController(),
+                    onDirectionPress = {},
+                    onDirectionRelease = {},
+                    onStopClick = {},
+                    onEstopClick = {},
+                    onLandmarkClick = {},
+                    onSessionSelected = {},
+                    onSpeedChanged = {},
+                    onPauseToggle = {},
+                    onResetReplay = {},
+                    onFaultToggle = { _, _, _, _ -> },
+                    onSaveSettings = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("map_heading_compass_hud").assertExists()
+        composeTestRule.onNodeWithTag("compass_dial").assertExists()
+        composeTestRule.onNodeWithTag("compass_heading_text").assertExists()
+        composeTestRule.onNodeWithTag("compass_sector_text").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun auxAndResetButtons_renderAndTriggerCallbacks() {
+        var resetClicked = false
+        var ledClicked = false
+        val uiState = ConsoleUiState()
+        composeTestRule.setContent {
+            ArmadilloTheme {
+                ConsoleScreen(
+                    uiState = uiState,
+                    gestureController = MapGestureController(),
+                    onDirectionPress = {},
+                    onDirectionRelease = {},
+                    onStopClick = {},
+                    onEstopClick = {},
+                    onLandmarkClick = {},
+                    onLandmarkResetClick = { resetClicked = true },
+                    onLedToggle = { ledClicked = true },
+                    onSessionSelected = {},
+                    onSpeedChanged = {},
+                    onPauseToggle = {},
+                    onResetReplay = {},
+                    onFaultToggle = { _, _, _, _ -> },
+                    onSaveSettings = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("btn_landmark_reset").performClick()
+        composeTestRule.onNodeWithTag("btn_drill").assertExists()
+        composeTestRule.onNodeWithTag("btn_led").performClick()
+
+        assertTrue(resetClicked, "Reset landmark button click should register")
+        assertTrue(ledClicked, "LED toggle click should register")
+    }
 }

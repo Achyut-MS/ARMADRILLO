@@ -12,7 +12,10 @@ import os
 import select
 import threading
 import time
-import tty
+try:
+    import tty
+except ImportError:
+    tty = None
 from typing import Callable, Optional
 
 log = logging.getLogger(__name__)
@@ -66,6 +69,8 @@ class GlyphAdc:
         failing = False
         while not self._closed.is_set():
             try:
+                if tty is None:
+                    raise OSError("POSIX tty is required for serial port reading")
                 fd = os.open(port, os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
                 try:
                     tty.setraw(fd)

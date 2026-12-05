@@ -168,3 +168,22 @@ def test_hung_sensor_read_does_not_block_landmark_set():
     stepping.join()
     applying.join()
     assert not blocked
+
+
+def test_landmark_reset_and_ignored_tracking():
+    service = ordered()
+    assert applied(service) == "B"
+    assert applied(service) == "A"
+    assert applied(service) == "C"
+    assert applied(service) is None
+    assert service.landmark_ignored_count == 1
+    assert "no surveyed landmarks remaining" in service.last_landmark_ignored
+
+    service.reset_landmarks()
+    assert service.landmark_next_index == 0
+    assert service.last_landmark_ignored is None
+    assert applied(service) == "B"
+
+    assert applied(service, "NOPE") is None
+    assert service.landmark_ignored_count == 2
+    assert "unknown landmark_id" in service.last_landmark_ignored

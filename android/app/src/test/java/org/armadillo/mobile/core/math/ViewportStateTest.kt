@@ -1,8 +1,11 @@
 package org.armadillo.mobile.core.math
 
 import org.armadillo.mobile.core.model.PositionM
-import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 import kotlin.math.abs
 
 class ViewportStateTest {

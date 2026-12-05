@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,13 +25,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -78,6 +82,7 @@ fun EstopButton(
     onClearConfirmed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
 
     val infiniteTransition = rememberInfiniteTransition(label = "estop_warning_pulse")
     val warningAlpha by infiniteTransition.animateFloat(
@@ -92,6 +97,7 @@ fun EstopButton(
 
     Button(
         onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             if (isLatched) {
                 onClearConfirmed()
             } else {
@@ -143,17 +149,18 @@ fun EstopButton(
             )
         }
     }
-
 }
 
 @Composable
 fun DrivePad(
     onDirectionPress: (DriveDirection) -> Unit,
-    onDirectionRelease: () -> Unit,
+    onDirectionRelease: (DriveDirection) -> Unit,
     onStopClick: () -> Unit,
     disabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
+
     Surface(
         color = DarkCard,
         shape = RoundedCornerShape(16.dp),
@@ -170,7 +177,7 @@ fun DrivePad(
                 icon = Icons.Default.ArrowUpward,
                 tag = "btn_drive_forward",
                 onPress = { onDirectionPress(DriveDirection.FORWARD) },
-                onRelease = onDirectionRelease,
+                onRelease = { onDirectionRelease(DriveDirection.FORWARD) },
                 enabled = !disabled
             )
 
@@ -181,10 +188,10 @@ fun DrivePad(
             ) {
                 // Left
                 DriveButton(
-                    icon = Icons.Default.ArrowBack,
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
                     tag = "btn_drive_left",
                     onPress = { onDirectionPress(DriveDirection.LEFT) },
-                    onRelease = onDirectionRelease,
+                    onRelease = { onDirectionRelease(DriveDirection.LEFT) },
                     enabled = !disabled
                 )
 
@@ -192,7 +199,12 @@ fun DrivePad(
 
                 // Center Stop Button
                 Button(
-                    onClick = { if (!disabled) onStopClick() },
+                    onClick = {
+                        if (!disabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onStopClick()
+                        }
+                    },
                     enabled = !disabled,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
@@ -216,10 +228,10 @@ fun DrivePad(
 
                 // Right
                 DriveButton(
-                    icon = Icons.Default.ArrowForward,
+                    icon = Icons.AutoMirrored.Filled.ArrowForward,
                     tag = "btn_drive_right",
                     onPress = { onDirectionPress(DriveDirection.RIGHT) },
-                    onRelease = onDirectionRelease,
+                    onRelease = { onDirectionRelease(DriveDirection.RIGHT) },
                     enabled = !disabled
                 )
             }
@@ -229,7 +241,7 @@ fun DrivePad(
                 icon = Icons.Default.ArrowDownward,
                 tag = "btn_drive_reverse",
                 onPress = { onDirectionPress(DriveDirection.REVERSE) },
-                onRelease = onDirectionRelease,
+                onRelease = { onDirectionRelease(DriveDirection.REVERSE) },
                 enabled = !disabled
             )
         }
@@ -244,6 +256,7 @@ private fun DriveButton(
     onRelease: () -> Unit,
     enabled: Boolean
 ) {
+    val haptics = LocalHapticFeedback.current
     val currentOnPress by androidx.compose.runtime.rememberUpdatedState(onPress)
     val currentOnRelease by androidx.compose.runtime.rememberUpdatedState(onRelease)
     var isPressed by remember { mutableStateOf(false) }
@@ -274,6 +287,7 @@ private fun DriveButton(
                     awaitFirstDown()
                     if (!enabled) return@awaitEachGesture
                     isPressed = true
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     try {
                         currentOnPress()
                         waitForUpOrCancellation()
@@ -299,6 +313,7 @@ fun LandmarkButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
     val alpha by infiniteTransition.animateFloat(
         initialValue = 0.5f,
@@ -311,7 +326,10 @@ fun LandmarkButton(
     )
 
     Button(
-        onClick = onClick,
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onClick()
+        },
         enabled = !isPending,
         colors = ButtonDefaults.buttonColors(
             containerColor = if (isPending) AccentPurple.copy(alpha = 0.4f) else AccentPurple,
@@ -345,5 +363,47 @@ fun LandmarkButton(
                 )
             )
         }
+    }
+}
+
+@Composable
+fun LandmarkResetButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = LocalHapticFeedback.current
+
+    Button(
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onClick()
+        },
+        colors = ButtonDefaults.buttonColors(
+            containerColor = DarkSurface,
+            contentColor = TextPrimary
+        ),
+        border = BorderStroke(1.dp, DarkBorder),
+        shape = RoundedCornerShape(8.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .testTag("btn_landmark_reset")
+    ) {
+        Icon(
+            imageVector = Icons.Default.Refresh,
+            contentDescription = "Reset Landmark Sequence",
+            modifier = Modifier.size(15.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = "RESET LM",
+            maxLines = 1,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp
+            )
+        )
     }
 }

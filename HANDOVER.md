@@ -6,9 +6,9 @@ Written 1 December 2026. Start here, then read [`robot/README.md`](robot/README.
 
 | Part | Location | State |
 |---|---|---|
-| Android operator app | `android/` | Builds; 74 of 81 unit tests pass |
+| Android operator app | `android/` | Builds; 89 of 89 unit tests pass |
 | Localization engine and packet schema | `Mapping/` | 14 tests pass |
-| Robot software (Raspberry Pi 5) | `robot/` | 70 tests pass; runs fully simulated; **never run on hardware** |
+| Robot software (Raspberry Pi 5) | `robot/` | 83 tests (81 pass, 2 POSIX skips on Windows); runs fully simulated; **never run on hardware** |
 | Hardware plan, shopping list, wiring proposal | `docs/hardware/` | Prototype decisions, partly open |
 | App handoff and contract proposals | `docs/person2/` | |
 | Design docs | `01-*.md` to `06-*.md` (repository root) | Parts are out of date, see below |
@@ -62,11 +62,16 @@ driver inputs, and first run with the tracks off the ground.
 ## To do
 
 ### 1. Check the software together (no hardware needed)
-- [ ] Connect the app (emulator `10.0.2.2:8080`, video `http://10.0.2.2:8081/stream`) to the simulated robot. This has never been done.
-- [ ] Press the landmark, drive, STOP and ESTOP buttons and confirm what the app shows.
-- [ ] Fix the 7 failing Android tests (6 in `ConsoleComposeUiTest`, 1 in `SettingsPreferencesTest`).
-- [ ] Update the Gradle wrapper so it builds on current JDKs.
-- [ ] Run the robot tests on Python 3.11 (the Pi's version; so far only 3.12).
+- [ ] Connect the app (emulator `10.0.2.2:8080`, video `http://10.0.2.2:8081/stream`, or a USB-debugged phone via `adb reverse` on `127.0.0.1`) to the simulated robot. (`e2e_check` passes; live app/phone run pending.)
+- [ ] Press the landmark, drive, STOP, ESTOP, reset landmark, debris, and LED buttons and confirm what the app shows.
+- [x] Fix the 7 failing Android tests (6 in `ConsoleComposeUiTest`, 1 in `SettingsPreferencesTest`). All 89 unit tests pass on JDK 21.
+- [ ] Update the Gradle wrapper so it builds on current JDKs (currently Gradle 8.10 / AGP 8.5.2; tested on JDK 21).
+- [ ] Run the robot tests on Python 3.11 (the Pi's version; tested on 3.12 and 3.13).
+
+USB-debugged phone quick steps (against local simulator `robot\.venv\Scripts\python.exe -m robot --with-camera --h2s-test-mode`):
+1. `adb reverse tcp:8080 tcp:8080` and `adb reverse tcp:8081 tcp:8081`
+2. `adb install -r android\app\build\outputs\apk\debug\app-debug.apk`
+3. In app **SETTINGS**: choose **STREAM (TCP / Wi-Fi)**, host `127.0.0.1`, port `8080`, video URL `http://127.0.0.1:8081/stream`, tap **APPLY SETTINGS**.
 
 ### 2. Buy and build
 - [ ] Buy the remaining parts: [`docs/hardware/SHOPPING_LIST.md`](docs/hardware/SHOPPING_LIST.md).
@@ -89,19 +94,19 @@ Details in [`robot/README.md`](robot/README.md#bring-up-order).
 - [ ] Measure watchdog and ESTOP stopping time on the real motors.
 
 ### 4. Features not built
-- [ ] **Debris head control.** The hardware plan wants it switched from the phone, but there is no app button, no command in the contract and no robot code. The robot rejects `DEBRIS_ACTUATE`.
-- [ ] **LED light** switching (optional in the wiring table).
-- [ ] Tell the operator when a landmark press is ignored; today only the Pi log says so.
-- [ ] A way to restart the landmark sequence without restarting the gateway.
-- [ ] The app never calls `onLandmarkApplied`, so an explicit-id landmark would stay "pending" (the current button is not affected).
+- [x] **Debris head control.** Implemented as hold-to-run `DRILL_ON` / `DRILL_OFF` across robot (`Drill` with 250 ms watchdog, stopped on drive/STOP/ESTOP/disconnect, simulated by default; pins TBD) and Android (`DrillButton`). Robot still rejects legacy `DEBRIS_ACTUATE`.
+- [x] **LED light** switching (`LED_ON` / `LED_OFF` across robot `Gateway.headlamp`/`status_led` and Android `LedButton`).
+- [x] Tell the operator when a landmark press is ignored (robot emits `landmark_ignored`, `landmark_ignored_reason`, `landmark_ignored_count` telemetry; app displays `SystemAlert.LandmarkIgnored` in `AlertsBar`).
+- [x] A way to restart the landmark sequence without restarting the gateway (`LANDMARK_RESET` command + Android `RESET LM` button).
+- [x] Wire `onLandmarkApplied` in the app (`ConsoleViewModel` clears pending explicit-id landmarks when `EventPacket` arrives; local fallback now runs only for `ReplayTransportClient`).
 - [ ] A remote ESTOP clear, only if the team wants one. The app's "Clear latch" does not clear the robot.
 - [ ] Authentication: anyone on the hotspot can take control.
 
 ### 5. Team agreements and documents
-- [ ] Person 1 to agree the optional `landmark_id`, the `simulated` flag and the hazard and telemetry shapes ([`robot/docs/contract-notes.md`](robot/docs/contract-notes.md), `docs/person2/contract-proposals.md`).
-- [ ] Replace the placeholder H2S test curve with one based on the MQ-136 datasheet, or say it is made up.
-- [ ] Remove ML claims from `README.md`, `01-architecture.md`, `04-gas-sensor-demo-plan.md` and `06-open-items.md`, and from what you tell evaluators.
-- [ ] Update the tether-versus-wireless text in the design docs.
-- [ ] Fix the `docs/0*.md` links in `README.md`: those files are at the repository root.
-- [ ] Delete the accidentally committed `android/.kotlin/errors/*.log` and ignore `android/.kotlin/`.
+- [ ] Person 1 to agree the optional `landmark_id`, the `simulated` flag, hazard/telemetry shapes, and `DRILL_*`/`LED_*`/`LANDMARK_RESET` proposals ([`robot/docs/contract-notes.md`](robot/docs/contract-notes.md), `docs/person2/contract-proposals.md`).
+- [x] Replace the placeholder H2S test curve with one based on the MQ-136 datasheet, or say it is made up (explicitly documented as a made-up placeholder curve in `04-gas-sensor-demo-plan.md`, `robot/README.md`, and `robot/config/robot.yaml`).
+- [x] Remove ML claims from `README.md`, `01-architecture.md`, `04-gas-sensor-demo-plan.md` and `06-open-items.md` (still state this plainly to evaluators).
+- [x] Update the tether-versus-wireless text in the design docs.
+- [x] Fix the `docs/0*.md` links in `README.md`: those files are at the repository root.
+- [x] Delete the accidentally committed `android/.kotlin/errors/*.log` and ignore `android/.kotlin/`.
 - [ ] Assign roles and a timeline; rehearse the demo and the spoken "H2S is simulated" statement.

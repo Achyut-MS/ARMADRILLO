@@ -51,4 +51,10 @@ sealed interface SystemAlert {
         override val timestampMs: Long,
         override val message: String = "SEQUENCE RESET: Sequence tracking reset ($reason)"
     ) : SystemAlert
+
+    data class LandmarkIgnored(
+        val reason: String,
+        override val timestampMs: Long,
+        override val message: String = "LANDMARK IGNORED: $reason"
+    ) : SystemAlert
 }

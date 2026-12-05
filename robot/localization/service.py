@@ -56,6 +56,8 @@ class LocalizationService:
         self._landmarks = dict(landmarks)
         self._order = list(self._landmarks)
         self._next = 0  # index used by a LANDMARK_SET without an id
+        self._ignored_count = 0
+        self._last_ignored_reason: Optional[str] = None
         self._clock_ms = clock_ms
         self._lock = threading.Lock()
         # The engine demands an exact fixed-period grid, so it gets its own
@@ -68,6 +70,25 @@ class LocalizationService:
     def position(self) -> tuple[float, float]:
         state = self._engine.state
         return state.x_m, state.y_m
+
+    @property
+    def landmark_next_index(self) -> int:
+        with self._lock:
+            return self._next
+
+    @property
+    def landmark_total(self) -> int:
+        return len(self._order)
+
+    @property
+    def landmark_ignored_count(self) -> int:
+        with self._lock:
+            return self._ignored_count
+
+    @property
+    def last_landmark_ignored(self) -> Optional[str]:
+        with self._lock:
+            return self._last_ignored_reason
 
     def step(self) -> PoseState:
         # Hardware reads stay outside the lock: only the engine needs it.
@@ -99,10 +120,14 @@ class LocalizationService:
         with self._lock:
             if landmark_id is None:
                 if self._next >= len(self._order):
+                    self._ignored_count += 1
+                    self._last_ignored_reason = "no surveyed landmarks remaining"
                     log.warning("LANDMARK_SET ignored: no landmark left in the surveyed list")
                     return None
                 landmark_id = self._order[self._next]
             elif landmark_id not in self._landmarks:
+                self._ignored_count += 1
+                self._last_ignored_reason = f"unknown landmark_id: {landmark_id!r}"
                 log.warning("LANDMARK_SET ignored: %r is not a surveyed landmark", landmark_id)
                 return None
             x_m, y_m = self._landmarks[landmark_id]
@@ -112,5 +137,14 @@ class LocalizationService:
                 timestamp_ms=self._clock_ms(),
             )
             self._next = self._order.index(landmark_id) + 1
+            self._last_ignored_reason = None
             log.info("landmark %s applied", landmark_id)
             return event
+
+    def reset_landmarks(self) -> None:
+        """Restart the sequential landmark pointer from the first surveyed landmark."""
+
+        with self._lock:
+            self._next = 0
+            self._last_ignored_reason = None
+            log.info("landmark sequence reset")

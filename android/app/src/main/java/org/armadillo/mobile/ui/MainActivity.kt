@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -84,36 +83,26 @@ class MainActivity : ComponentActivity() {
 
         networkBinder = NetworkBinder(this)
         settingsPreferences = SettingsPreferences(this)
-        val initialSettings = settingsPreferences.loadSettings()
-
-        // Initialize with bundled golden session off-main
-        val jsonContent = loadAssetString("golden_sessions/straight_line.json")
-        val initialReplay = ReplayTransportClient.fromGoldenSessionJson(
-            jsonArrayString = jsonContent,
-            speedMultiplier = 1.0,
-            loop = false,
-            scope = backgroundScope
-        )
-        replayClient = initialReplay
-        currentTransport = initialReplay
 
         val parser = PacketParser()
         val gate = SequenceGate()
+        val initialDummyTransport = ReplayTransportClient(emptyList(), scope = backgroundScope)
+
         sessionRepository = SessionRepository(
-            transportClient = initialReplay,
+            transportClient = initialDummyTransport,
             parser = parser,
             sequenceGate = gate,
             scope = backgroundScope
         )
         connectionStateMachine = ConnectionStateMachine(
-            transportClient = initialReplay,
+            transportClient = initialDummyTransport,
             sessionRepository = sessionRepository,
             scope = backgroundScope
         )
 
-        val emitter = CommandEmitter(transportClient = initialReplay)
+        val emitter = CommandEmitter(transportClient = initialDummyTransport)
         commandDispatcher = CommandDispatcher(
-            transportClient = initialReplay,
+            transportClient = initialDummyTransport,
             emitter = emitter,
             motionStrategy = RepeatedKeepAlive(repeatIntervalMs = 100L),
             landmarkSource = ManualEntryLandmarkSource(),
@@ -128,9 +117,7 @@ class MainActivity : ComponentActivity() {
         )
         viewModelState = MutableStateFlow(viewModel)
 
-        backgroundScope.launch {
-            initialReplay.connect()
-        }
+        loadAndPlaySession("straight_line.json")
 
         setContent {
             ArmadilloTheme {
@@ -154,10 +141,16 @@ class MainActivity : ComponentActivity() {
                             activeViewModel.onDrivePress(cmd)
                         }
                     },
-                    onDirectionRelease = {
+                    onDirectionRelease = { direction ->
                         if (uiState.controls.estop.isLatched) return@ConsoleScreen
                         scope.launch(Dispatchers.Default) {
-                            activeViewModel.onDriveRelease(CommandType.STOP)
+                            val cmd = when (direction) {
+                                DriveDirection.FORWARD -> CommandType.FORWARD
+                                DriveDirection.REVERSE -> CommandType.REVERSE
+                                DriveDirection.LEFT -> CommandType.LEFT
+                                DriveDirection.RIGHT -> CommandType.RIGHT
+                            }
+                            activeViewModel.onDriveRelease(cmd)
                         }
                     },
                     onStopClick = {
@@ -180,6 +173,11 @@ class MainActivity : ComponentActivity() {
                     onLandmarkClick = {
                         scope.launch(Dispatchers.Default) {
                             activeViewModel.sendLandmark()
+                        }
+                    },
+                    onLandmarkResetClick = {
+                        scope.launch(Dispatchers.Default) {
+                            activeViewModel.resetLandmarks()
                         }
                     },
                     onDrillPress = {
@@ -236,7 +234,9 @@ class MainActivity : ComponentActivity() {
 
     private fun loadAndPlaySession(sessionName: String) {
         backgroundScope.launch {
-            val jsonContent = loadAssetString("golden_sessions/$sessionName")
+            val jsonContent = withContext(Dispatchers.IO) {
+                loadAssetString("golden_sessions/$sessionName")
+            }
             replayClient?.disconnect()
 
             val newReplay = ReplayTransportClient.fromGoldenSessionJson(
@@ -248,28 +248,10 @@ class MainActivity : ComponentActivity() {
             replayClient = newReplay
             currentTransport = newReplay
 
-            sessionRepository = SessionRepository(
-                transportClient = newReplay,
-                scope = backgroundScope
-            )
-            connectionStateMachine = ConnectionStateMachine(
-                transportClient = newReplay,
-                sessionRepository = sessionRepository,
-                scope = backgroundScope
-            )
-            commandDispatcher = CommandDispatcher(
-                transportClient = newReplay,
-                emitter = CommandEmitter(newReplay),
-                scope = backgroundScope
-            )
-            viewModel = ConsoleViewModel(
-                sessionRepository = sessionRepository,
-                connectionStateMachine = connectionStateMachine,
-                commandDispatcher = commandDispatcher,
-                scope = backgroundScope
-            )
+            sessionRepository.setTransport(newReplay)
+            connectionStateMachine.setTransport(newReplay)
+            commandDispatcher.setTransport(newReplay)
             viewModel.updateReplayState { it.copy(selectedSessionName = sessionName) }
-            withContext(Dispatchers.Main) { viewModelState.value = viewModel }
 
             newReplay.connect()
         }
@@ -280,7 +262,12 @@ class MainActivity : ComponentActivity() {
         viewModel.updateSettings(settings)
 
         if (settings.transportMode == TransportMode.STREAM_TCP) {
-            networkBinder.bindToWifiHotspot()
+            val isLoopbackOrEmulator = settings.tcpHost in setOf("127.0.0.1", "localhost", "10.0.2.2")
+            if (isLoopbackOrEmulator) {
+                networkBinder.unbind()
+            } else {
+                networkBinder.bindToWifiHotspot()
+            }
             RobotConnectionService.start(this, "Connected to ${settings.tcpHost}:${settings.tcpPort}")
 
             backgroundScope.launch {
@@ -300,33 +287,16 @@ class MainActivity : ComponentActivity() {
                 )
                 videoSource.start()
 
-                sessionRepository = SessionRepository(
-                    transportClient = streamClient,
-                    scope = backgroundScope
-                )
-                connectionStateMachine = ConnectionStateMachine(
-                    transportClient = streamClient,
-                    sessionRepository = sessionRepository,
-                    staleTimeoutMs = settings.staleTimeoutMs,
-                    scope = backgroundScope
-                )
-                commandDispatcher = CommandDispatcher(
-                    transportClient = streamClient,
-                    emitter = CommandEmitter(streamClient),
-                    motionStrategy = when (settings.activeMotionStrategyName) {
-                        "TimedPulse" -> TimedPulse(settings.repeatIntervalMs)
-                        "LatchedUntilStop" -> LatchedUntilStop()
-                        else -> RepeatedKeepAlive(settings.repeatIntervalMs)
-                    },
-                    scope = backgroundScope
-                )
-                viewModel = ConsoleViewModel(
-                    sessionRepository = sessionRepository,
-                    connectionStateMachine = connectionStateMachine,
-                    commandDispatcher = commandDispatcher,
-                    videoSource = videoSource,
-                    scope = backgroundScope
-                )
+                sessionRepository.setTransport(streamClient)
+                connectionStateMachine.setTransport(streamClient)
+                connectionStateMachine.staleTimeoutMs = settings.staleTimeoutMs
+                commandDispatcher.setTransport(streamClient)
+                commandDispatcher.motionStrategy = when (settings.activeMotionStrategyName) {
+                    "TimedPulse" -> TimedPulse(settings.repeatIntervalMs)
+                    "LatchedUntilStop" -> LatchedUntilStop()
+                    else -> RepeatedKeepAlive(settings.repeatIntervalMs)
+                }
+                viewModel.updateVideoSource(videoSource)
                 viewModel.updateSettings(settings)
                 withContext(Dispatchers.Main) { viewModelState.value = viewModel }
 

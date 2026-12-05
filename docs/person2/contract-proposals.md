@@ -27,12 +27,8 @@ Live camera inspection requires high-bandwidth, low-latency video streaming. The
 - **Proposed Field**: `session_id: string (optional)` on `StatePacket`.
 - **Purpose**: Enables the mobile app's `SequenceGate` and `SessionRepository` to authoritatively distinguish a robot microcontroller reboot (which resets packet sequence to 0) from temporary Wi-Fi reconnection without restarting the operator's survey path.
 
-### 2.4 ML Debris Actuation Workflow
-- **Proposed Workflow**: 
-  - Robot ML model emits `hazard` or `recommendation` for debris actuation.
-  - UI displays recommendation and enables manual operator confirmation.
-  - Upon operator tap, app emits `{"v":1,"type":"command","command":"DEBRIS_ACTUATE"}`.
-  - Safety rule: Robot ML never auto-fires without operator confirmation.
+### 2.4 Manual Debris Head (Superseded by Drill Proposal)
+- Earlier design docs proposed ML-recommended `DEBRIS_ACTUATE`; **no ML is used for now**. Manual control is implemented via the hold-to-run `DRILL_ON` / `DRILL_OFF` commands below.
 
 ### 2.5 `landmark_id` on `LANDMARK_SET`
 - **Status**: PROPOSAL, not agreed. Needs sign-off from **Person 1 (schema/engine)**. The app side is implemented so the two ends can be integrated; `Mapping/` and `robot_to_app_v1.schema.json` are unchanged.
@@ -42,10 +38,13 @@ Live camera inspection requires high-bandwidth, low-latency video streaming. The
 - **Open point**: App and robot must use the same surveyed landmark ids; nothing in the protocol shares that list.
 - **Update (Dec 2026)**: the app's landmark button now sends `LANDMARK_SET` without `landmark_id`, and the robot applies the next surveyed landmark in listed order.
 
-## Proposal: drill and LED commands
+## Proposal: drill, LED, and landmark reset commands
 
 New app-to-robot commands: `DRILL_ON` (repeated every 100 ms while held),
-`DRILL_OFF`, `LED_ON`, `LED_OFF`. The robot stops the drill 250 ms after the last
-`DRILL_ON`, on `STOP`, `ESTOP`, any drive command or a lost link, and refuses it
-while driving or latched. A lost link also switches the LED off. Telemetry adds
-`led_on`, `drill_on` and `drill_simulated`.
+`DRILL_OFF`, `LED_ON`, `LED_OFF`, and `LANDMARK_RESET`. The robot stops the drill
+250 ms after the last `DRILL_ON`, on `STOP`, `ESTOP`, any drive command or a lost
+link, and refuses it while driving or latched. A lost link also switches the LED
+off. `LANDMARK_RESET` restarts the sequential landmark pointer at index `0`.
+Telemetry adds `led_on`, `drill_on`, `drill_simulated`, `landmark_ignored`,
+`landmark_ignored_reason`, `landmark_ignored_count`, `landmark_reset`,
+`landmark_next_index`, and `landmark_total`.

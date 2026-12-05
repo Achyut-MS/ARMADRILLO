@@ -27,6 +27,7 @@ def test_parse_line_accepts_only_complete_readings():
         assert parse_line(bad) is None
 
 
+@pytest.mark.skipif(not hasattr(os, "openpty"), reason="needs os.openpty")
 def test_glyph_reads_latest_value_from_a_serial_port():
     master, slave = os.openpty()
     adc = GlyphAdc(os.ttyname(slave))

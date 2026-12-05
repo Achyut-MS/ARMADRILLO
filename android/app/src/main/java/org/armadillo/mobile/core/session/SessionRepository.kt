@@ -15,25 +15,41 @@ import org.armadillo.mobile.core.transport.PacketLogger
 import org.armadillo.mobile.core.transport.ReplayTransportClient
 import org.armadillo.mobile.core.transport.TransportClient
 
+import kotlinx.coroutines.Job
+
 class SessionRepository(
-    val transportClient: TransportClient,
+    transportClient: TransportClient,
     val parser: PacketParser = PacketParser(),
     val sequenceGate: SequenceGate = SequenceGate(),
     val logger: PacketLogger? = null,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 ) {
+    var transportClient: TransportClient = transportClient
+        private set
+
     private val _appState = MutableStateFlow(AppState(stats = sequenceGate.stats.copy()))
     val appState: StateFlow<AppState> = _appState.asStateFlow()
 
+    private var linkJob: Job? = null
+    private var packetJob: Job? = null
+
     init {
-        if (transportClient is ReplayTransportClient) {
-            transportClient.onLoopRestart = {
+        setTransport(transportClient)
+    }
+
+    fun setTransport(newClient: TransportClient) {
+        transportClient = newClient
+        linkJob?.cancel()
+        packetJob?.cancel()
+
+        if (newClient is ReplayTransportClient) {
+            newClient.onLoopRestart = {
                 startNewSession()
             }
         }
 
-        scope.launch {
-            transportClient.linkEvents.collect { event ->
+        linkJob = scope.launch {
+            newClient.linkEvents.collect { event ->
                 if (event is LinkEvent.Connected) {
                     startNewSession()
                 } else {
@@ -42,8 +58,8 @@ class SessionRepository(
             }
         }
 
-        scope.launch {
-            transportClient.inboundPackets.collect { raw ->
+        packetJob = scope.launch {
+            newClient.inboundPackets.collect { raw ->
                 processInboundRawPacket(raw)
             }
         }

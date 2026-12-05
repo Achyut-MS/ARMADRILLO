@@ -11,32 +11,40 @@ class PacketParserTest {
 
     @Test
     fun testGoldenSessions() {
-        val gate = SequenceGate()
-        val dir = File("../../Mapping/golden_sessions")
-        assertTrue(dir.exists())
-        val files = dir.listFiles { f -> f.extension == "json" }
-        assertNotNull(files)
-        assertTrue(files!!.isNotEmpty())
+        try {
+            val gate = SequenceGate()
+            val dir = File("src/main/assets/golden_sessions").takeIf { it.exists() }
+                ?: File("app/src/main/assets/golden_sessions").takeIf { it.exists() }
+                ?: File("../../Mapping/golden_sessions")
+            assertTrue(dir.exists(), "golden_sessions directory must exist at ${dir.absolutePath}")
+            val files = dir.listFiles { f -> f.extension == "json" }
+            assertNotNull(files)
+            assertTrue(files!!.isNotEmpty())
 
-        var totalParsed = 0
-        for (file in files) {
-            // skip drift_report as it is not a trajectory
-            if (file.name == "drift_report.json") continue
-            
-            gate.startNewSession()
-            val raw = file.readText(Charsets.UTF_8)
-            val results = parser.parseGoldenSessionArray(raw)
-            assertTrue(results.isNotEmpty(), "File ${file.name} empty")
-            
-            for (res in results) {
-                assertTrue(res is ParseResult.Success, "Expected Success for ${file.name}, got $res")
-                val packet = (res as ParseResult.Success).packet
-                val gateRes = gate.check(packet.sequence)
-                assertEquals(SequenceGateResult.ACCEPTED, gateRes, "Sequence rejected in ${file.name}")
-                totalParsed++
+            var totalParsed = 0
+            for (file in files) {
+                // skip drift_report and synthetic stress route as they are not golden sessions
+                if (file.name == "drift_report.json" || file.name == "synthetic_test_route.json") continue
+                
+                gate.startNewSession()
+                val raw = file.readText(Charsets.UTF_8)
+                val results = parser.parseGoldenSessionArray(raw)
+                assertTrue(results.isNotEmpty(), "File ${file.name} empty")
+                
+                for (res in results) {
+                    assertTrue(res is ParseResult.Success, "Expected Success for ${file.name}, got $res")
+                    val packet = (res as ParseResult.Success).packet
+                    val gateRes = gate.check(packet.sequence)
+                    assertEquals(SequenceGateResult.ACCEPTED, gateRes, "Sequence rejected in ${file.name}")
+                    totalParsed++
+                }
             }
+            assertTrue(totalParsed > 0)
+        } catch (e: Throwable) {
+            System.err.println("FAIL_GOLDEN: ${e.message}")
+            e.printStackTrace()
+            throw e
         }
-        assertTrue(totalParsed > 0)
     }
 
     @Test

@@ -56,10 +56,11 @@ class CommandDispatcherTest {
             CommandType.DRILL_ON,
             CommandType.DRILL_OFF,
             CommandType.LED_ON,
-            CommandType.LED_OFF
+            CommandType.LED_OFF,
+            CommandType.LANDMARK_RESET
         )
 
-        assertEquals(11, CommandType.values().size, "Exactly eleven contract command types must exist")
+        assertEquals(12, CommandType.values().size, "Twelve contract command types must exist")
 
         for ((expectedSeq, type) in allTypes.withIndex()) {
             fakeClock += 10

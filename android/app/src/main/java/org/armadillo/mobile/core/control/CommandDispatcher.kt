@@ -16,13 +16,16 @@ enum class EstopDeliveryStatus {
 }
 
 class CommandDispatcher(
-    val transportClient: TransportClient,
-    val emitter: CommandEmitter = CommandEmitter(transportClient),
+    transportClient: TransportClient,
+    var emitter: CommandEmitter = CommandEmitter(transportClient),
     var motionStrategy: MotionStrategy = RepeatedKeepAlive(),
     val ackStrategy: CommandAckStrategy = IntentOnlyAckStrategy(),
     val landmarkSource: LandmarkSource = PreSurveyedLandmarkSource(),
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 ) {
+    var transportClient: TransportClient = transportClient
+        private set
+
     private val _motionState = MutableStateFlow<MotionState>(MotionState.Idle)
     val motionState: StateFlow<MotionState> = _motionState.asStateFlow()
 
@@ -40,11 +43,21 @@ class CommandDispatcher(
 
     private var drillJob: Job? = null
     private var estopBurstJob: Job? = null
+    private var linkJob: Job? = null
     private var isLinkActive = false
 
     init {
-        scope.launch {
-            transportClient.linkEvents.collect { event ->
+        setTransport(transportClient)
+    }
+
+    fun setTransport(newClient: TransportClient) {
+        transportClient = newClient
+        emitter = CommandEmitter(newClient)
+        stopDrill()
+        _ledOn.value = false
+        linkJob?.cancel()
+        linkJob = scope.launch {
+            newClient.linkEvents.collect { event ->
                 handleLinkEvent(event)
             }
         }
@@ -211,6 +224,8 @@ class CommandDispatcher(
     fun onLandmarkApplied(landmarkId: String) {
         _pendingLandmarks.value = _pendingLandmarks.value - landmarkId
     }
+
+    suspend fun sendLandmarkReset(): CommandPacket = emitter.emit(CommandType.LANDMARK_RESET)
 
     fun resetSequence() {
         emitter.resetSequence()

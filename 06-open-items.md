@@ -4,7 +4,7 @@ These are tracked separately from the locked design so it's clear what's still m
 
 ## Tether vs. wireless
 
-Final call still pending. Tether is the current honest default recommendation (see `01-architecture.md`), not yet a locked choice.
+**Decided (Nov 2026): Wireless Wi-Fi hotspot from Raspberry Pi 5** (no physical tether for now; see `docs/hardware/HARDWARE_PLAN.md` D1). Open test item: verify Wi-Fi range inside the PVC pipe test rig (`O11`).
 
 ## Role breakdown, BOM, and timeline
 
@@ -19,6 +19,6 @@ Need a real or built pipe section — either campus access to a suitable pipe, o
 
 ## Labeled data collection plan
 
-Not yet defined for either classifier:
-- Debris-vs-not (for the debris head recommendation)
-- Gas-hazard classification (methane real-sample-driven; H2S from public/reference sensor response data only — see `04-gas-sensor-demo-plan.md`)
+**Deferred (Dec 2026 — No ML for now):**
+- Debris head is manually operator-switched from the phone console (no ML recommendation).
+- Gas hazards use calibrated threshold alerts (methane from real calibration / safe vapor test; H2S from synthetic test mode only — see `04-gas-sensor-demo-plan.md`).

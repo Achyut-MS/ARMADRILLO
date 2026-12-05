@@ -2,16 +2,24 @@ package org.armadillo.mobile.feature.console
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.armadillo.mobile.core.connection.ConnectionStateMachine
+import org.armadillo.mobile.core.connection.SystemAlert
 import org.armadillo.mobile.core.control.CommandDispatcher
 import org.armadillo.mobile.core.control.MotionState
+import org.armadillo.mobile.core.control.PreSurveyedLandmarkSource
+import org.armadillo.mobile.core.model.CommandPacket
 import org.armadillo.mobile.core.model.CommandType
 import org.armadillo.mobile.core.session.SessionRepository
+import org.armadillo.mobile.core.transport.LinkEvent
 import org.armadillo.mobile.core.transport.ReplayTransportClient
+import org.armadillo.mobile.core.transport.TransportClient
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
@@ -224,6 +232,122 @@ class ConsoleViewModelTest {
         } finally {
             connMachine.stop()
             client.disconnect()
+            scope.cancel()
+        }
+    }
+
+    private class FakeTransport : TransportClient {
+        override val inboundPackets = MutableSharedFlow<String>(extraBufferCapacity = 32)
+        override val linkEvents = MutableStateFlow<LinkEvent>(LinkEvent.Connected)
+        val sent = mutableListOf<CommandPacket>()
+
+        override suspend fun connect() {
+            linkEvents.value = LinkEvent.Connected
+        }
+
+        override suspend fun disconnect() {
+            linkEvents.value = LinkEvent.Disconnected()
+        }
+
+        override suspend fun send(commandPacket: CommandPacket): Boolean {
+            sent.add(commandPacket)
+            return true
+        }
+    }
+
+    @Test
+    fun testOnLandmarkAppliedClearsPendingExplicitLandmark() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val client = FakeTransport()
+        val repo = SessionRepository(client, scope = scope)
+        val connMachine = ConnectionStateMachine(client, repo, enableTicker = false, scope = scope)
+        val dispatcher = CommandDispatcher(
+            client,
+            landmarkSource = PreSurveyedLandmarkSource(listOf("LM-01")),
+            scope = scope
+        )
+        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope)
+
+        try {
+            scope.advanceUntilIdle()
+            client.inboundPackets.emit("""{"v":1,"type":"state","sequence":0,"timestamp_ms":100,"position":{"x_m":0.0,"y_m":0.0},"heading_deg":0.0,"distance_m":0.0}""")
+            scope.advanceUntilIdle()
+
+            viewModel.sendLandmark("LM-01")
+            scope.advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.controls.landmark.isPending)
+
+            client.inboundPackets.emit("""{"v":1,"type":"event","sequence":1,"timestamp_ms":200,"event":{"name":"landmark_applied","id":"LM-01","x_m":1.0,"y_m":0.0,"correction_m":0.1}}""")
+            scope.advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.controls.landmark.isPending)
+            assertTrue(dispatcher.pendingLandmarks.value.isEmpty())
+        } finally {
+            connMachine.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun testLandmarkIgnoredTelemetrySurfacesAlert() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val client = FakeTransport()
+        val repo = SessionRepository(client, scope = scope)
+        val connMachine = ConnectionStateMachine(client, repo, enableTicker = false, scope = scope)
+        val dispatcher = CommandDispatcher(client, scope = scope)
+        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope)
+
+        try {
+            scope.advanceUntilIdle()
+            client.inboundPackets.emit("""{"v":1,"type":"telemetry","sequence":0,"timestamp_ms":100,"telemetry":{"landmark_ignored":true,"landmark_ignored_reason":"no surveyed landmarks remaining","landmark_ignored_count":1}}""")
+            scope.advanceUntilIdle()
+
+            val alerts = viewModel.uiState.value.alerts.filterIsInstance<SystemAlert.LandmarkIgnored>()
+            assertEquals(1, alerts.size)
+            assertTrue(alerts.first().message.contains("no surveyed landmarks remaining"))
+        } finally {
+            connMachine.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun testResetLandmarksAndAuxControlsRespectEstop() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val client = FakeTransport()
+        val repo = SessionRepository(client, scope = scope)
+        val connMachine = ConnectionStateMachine(client, repo, enableTicker = false, scope = scope)
+        val dispatcher = CommandDispatcher(client, scope = scope)
+        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope)
+
+        try {
+            viewModel.resetLandmarks()
+            viewModel.toggleLed()
+            viewModel.onDrillPress()
+            scope.advanceTimeBy(10)
+
+            val commands = client.sent.map { it.command }
+            assertTrue(CommandType.LANDMARK_RESET in commands)
+            assertTrue(CommandType.LED_ON in commands)
+            assertTrue(CommandType.DRILL_ON in commands)
+            assertTrue(viewModel.uiState.value.controls.ledOn)
+            assertTrue(viewModel.uiState.value.controls.drillRunning)
+
+            viewModel.triggerEstop()
+            scope.advanceTimeBy(10)
+            assertFalse(viewModel.uiState.value.controls.drillRunning)
+
+            // Cannot start drill while ESTOP is latched
+            val before = client.sent.size
+            viewModel.onDrillPress()
+            scope.advanceTimeBy(10)
+            assertFalse(viewModel.uiState.value.controls.drillRunning)
+            assertFalse(client.sent.drop(before).any { it.command == CommandType.DRILL_ON })
+
+            viewModel.resetEstop()
+            scope.advanceTimeBy(10)
+        } finally {
+            connMachine.stop()
             scope.cancel()
         }
     }

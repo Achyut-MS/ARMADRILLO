@@ -42,7 +42,8 @@ data class RobotMarkerRender(
     val staleLabel: String? = null,
     val fillColor: MapColor,
     val strokeColor: MapColor,
-    val style: StrokeStyle = StrokeStyle.SOLID
+    val style: StrokeStyle = StrokeStyle.SOLID,
+    val worldHeadingDeg: Double = 0.0
 )
 
 data class LandmarkMarkerRender(

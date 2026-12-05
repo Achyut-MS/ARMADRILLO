@@ -114,7 +114,8 @@ object MapRenderer {
                 staleLabel = staleLabel,
                 fillColor = if (effectiveStale) MapColor.RobotStale else MapColor.RobotVibrant,
                 strokeColor = if (effectiveStale) MapColor.White else MapColor.Black,
-                style = if (effectiveStale) StrokeStyle.DASHED else StrokeStyle.SOLID
+                style = if (effectiveStale) StrokeStyle.DASHED else StrokeStyle.SOLID,
+                worldHeadingDeg = latest.heading_deg
             )
 
             driftCircle = if (latest.drift_since_anchor_m != null && latest.drift_since_anchor_m > 0.0) {

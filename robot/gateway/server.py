@@ -133,12 +133,36 @@ class Gateway:
             self._drill_off()
         elif command.name in ("LED_ON", "LED_OFF"):
             self.headlamp = command.name == "LED_ON"
+        elif command.name == "LANDMARK_RESET":
+            if hasattr(self.localization, "reset_landmarks"):
+                await asyncio.get_running_loop().run_in_executor(
+                    None, self.localization.reset_landmarks
+                )
+            self.publish_telemetry(
+                {
+                    "landmark_reset": True,
+                    "landmark_next_index": getattr(self.localization, "landmark_next_index", 0),
+                    "landmark_total": getattr(self.localization, "landmark_total", 0),
+                }
+            )
         else:
             event = await asyncio.get_running_loop().run_in_executor(
                 None, self.localization.landmark_set, command.landmark_id
             )
             if event is not None:
                 self.publish_landmark(event)
+            else:
+                reason = getattr(self.localization, "last_landmark_ignored", None)
+                if reason:
+                    self.publish_telemetry(
+                        {
+                            "landmark_ignored": True,
+                            "landmark_ignored_reason": reason,
+                            "landmark_ignored_count": getattr(
+                                self.localization, "landmark_ignored_count", 1
+                            ),
+                        }
+                    )
 
     def _drill_off(self) -> None:
         if self.drill:

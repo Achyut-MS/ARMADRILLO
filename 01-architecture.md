@@ -11,14 +11,13 @@ Tracks handle wet debris and uneven pipe interiors without the complexity of gai
 Inspired by the reference image's drill nose (see `05-rejected-concepts.md` for the reference context), but redesigned for safety and to actually contribute to the graded pillars:
 
 - **Not a rigid drill.** Real sewer blockages are soft/fibrous (grease, wet wipes, sludge), so the head functions more like a clearing/auger head than something boring through solid material.
-- **Never auto-fires from the proximity sensor alone.** Proximity + camera feed into a classifier that *recommends* an action; the human operator confirms from the console before it actuates. This ties the debris head to the ML pillar instead of leaving it as a purely mechanical add-on.
+- **Never auto-fires.** Manually operator-switched (`DEBRIS_ON` / `DEBRIS_OFF`) from the phone console and ESTOP-interlocked so ESTOP or disconnect forces it off. **No ML for now** (Dec 2026 team decision: manual control only, no ML classifier recommendation).
 - Framed in the report as a manually-triggered, lower-priority feature — not something the team's grade depends on if it slips.
 
 ## Camera + controller
 
-- Live video feed to a custom-built operator controller/console.
-- **Tether recommended over wireless.** RF (WiFi/Bluetooth) degrades badly underground and through manholes; a physical tether carrying video and power is what real commercial sewer-inspection crawlers use, avoids RF range debugging, and removes battery-life risk mid-pipe.
-- **Open decision:** tether vs. wireless is not yet finally confirmed by the team. Tether is the honest default recommendation, not yet a locked choice — tracked in `06-open-items.md`.
+- Live MJPEG video feed and TCP JSON control to the Android operator console.
+- **Wireless (Wi-Fi hotspot on Raspberry Pi 5) chosen for the prototype (Nov/Dec 2026)** — no physical tether for now (see `docs/hardware/HARDWARE_PLAN.md` D1). Because RF (Wi-Fi/Bluetooth) degrades underground and inside pipes, Wi-Fi range through the PVC pipe test rig must be tested early.
 
 ## Gas sensors
 
