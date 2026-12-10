@@ -6,6 +6,8 @@ import asyncio
 import logging
 from concurrent.futures import ThreadPoolExecutor
 
+from typing import Optional
+
 from person1_localization import EncoderGeometry, EngineConfig
 from person1_localization.sensors import RealEncoderSource, RealImuSource
 
@@ -14,6 +16,7 @@ from .gateway.packetlog import PacketLog
 from .gateway.server import Gateway
 from .localization.service import LocalizationService, load_landmarks
 from .localization.simulated import SimulatedRobot
+from .sensors.encoders import FourBeltDiagnostics, QuadratureEncoders, SingleChannelEncoders, encoder_mode
 from .sensors.gas import GasMonitor, GasSensor
 
 log = logging.getLogger(__name__)
@@ -45,7 +48,7 @@ def _geometry(cfg: dict) -> EncoderGeometry:
     measured = {key: cfg["geometry"][key] for key in keys}
     if all(value is not None for value in measured.values()):
         return EncoderGeometry(**measured)
-    if not simulated(cfg, "encoders"):
+    if encoder_mode(cfg) != "simulated":
         raise ValueError("geometry is TBD: measure it before using real encoders")
     return EncoderGeometry(**{key: cfg["simulation"][key] for key in keys})
 
@@ -78,18 +81,44 @@ def build_drill(cfg: dict):
     return Drill(GpioOutput(drill["in1"], drill["in2"]), watchdog_ms=watchdog)
 
 
-def build_localization(cfg: dict, motors) -> LocalizationService:
+def build_localization(cfg: dict, motors) -> tuple[Optional[LocalizationService], Optional[FourBeltDiagnostics], Optional[object]]:
+    mode = encoder_mode(cfg)
+    if mode == "disabled":
+        return None, None, None
+
     geometry = _geometry(cfg)
     sim = cfg["simulation"]
     robot = SimulatedRobot(
         lambda: motors.outputs, geometry, sim["max_speed_m_s"], sim["max_turn_deg_s"]
     )
-    if simulated(cfg, "encoders"):
-        read_ticks = robot.read_ticks
+    enc_cfg = cfg["encoders"]
+    encoder_device = None
+    if mode == "simulated":
+        def read_belt_ticks():
+            l, r = robot.read_ticks()
+            return [l, l], [r, r]
+    elif mode == "single_channel":
+        encoder_device = SingleChannelEncoders(
+            enc_cfg["left"],
+            enc_cfg["right"],
+            lambda: motors.outputs,
+            debounce_s=float(enc_cfg.get("debounce_s", 0.002)),
+        )
+        read_belt_ticks = encoder_device.read_belt_ticks
     else:
-        from .sensors.encoders import QuadratureEncoders
+        encoder_device = QuadratureEncoders(
+            enc_cfg["left"],
+            enc_cfg["right"],
+            debounce_s=float(enc_cfg.get("debounce_s", 0.0)),
+        )
+        read_belt_ticks = encoder_device.read_belt_ticks
 
-        read_ticks = QuadratureEncoders(cfg["encoders"]["left"], cfg["encoders"]["right"]).read_ticks
+    diagnostics = FourBeltDiagnostics(
+        read_belt_ticks,
+        lambda: motors.outputs,
+        mismatch_threshold=float(enc_cfg.get("mismatch_threshold", 0.25)),
+        stall_timeout_s=float(enc_cfg.get("stall_timeout_s", 1.0)),
+    )
 
     if simulated(cfg, "imu"):
         read_yaw = robot.read_yaw_deg
@@ -103,12 +132,13 @@ def build_localization(cfg: dict, motors) -> LocalizationService:
         read_yaw = imu.YawReference(device.read_yaw_deg, invert=settings["invert"])
 
     loc = cfg["localization"]
-    return LocalizationService(
+    service = LocalizationService(
         EngineConfig(geometry, update_rate_hz=loc["update_rate_hz"], max_tick_delta=loc["max_tick_delta"]),
-        RealEncoderSource(read_ticks),
+        RealEncoderSource(diagnostics.read_ticks),
         RealImuSource(read_yaw),
         landmarks_for(cfg),
     )
+    return service, diagnostics, encoder_device
 
 
 def build_gas(cfg: dict) -> tuple:
@@ -210,9 +240,12 @@ def build_battery(cfg: dict, adc):
 class RobotApp:
     def __init__(
         self, cfg, motors, localization, gas, battery, packet_log, status_led=None, adc=None,
-        drill=None,
+        drill=None, encoder_diagnostics=None, encoder_device=None,
     ) -> None:
         self.status_led, self.adc, self.drill = status_led, adc, drill
+        self.encoder_diagnostics = encoder_diagnostics
+        self.encoder_device = encoder_device
+        self._odometry_ok = 0 if localization is None else 1
         self.cfg, self.motors, self.localization = cfg, motors, localization
         self.gas, self.battery, self.packet_log = gas, battery, packet_log
         gateway = cfg["gateway"]
@@ -234,7 +267,9 @@ class RobotApp:
         if self.drill:
             self.drill.start_watchdog()
         await self.gateway.start()
-        self._tasks = [asyncio.create_task(self._pose_loop()), asyncio.create_task(self._sensor_loop())]
+        self._tasks = [asyncio.create_task(self._sensor_loop())]
+        if self.localization is not None:
+            self._tasks.append(asyncio.create_task(self._pose_loop()))
         if self.status_led:
             self._tasks.append(asyncio.create_task(self._light_loop()))
 
@@ -258,6 +293,8 @@ class RobotApp:
             self.drill.close()
         if self.status_led:
             self.status_led.close()
+        if hasattr(self.encoder_device, "close"):
+            self.encoder_device.close()
         if hasattr(self.adc, "close"):
             self.adc.close()
         self._pose_thread.shutdown(wait=False)
@@ -298,7 +335,12 @@ class RobotApp:
         async def work() -> None:
             nonlocal count
             # A failed read publishes nothing, so the app shows POSITION STALE.
-            state = await loop.run_in_executor(self._pose_thread, self.localization.step)
+            try:
+                state = await loop.run_in_executor(self._pose_thread, self.localization.step)
+                self._odometry_ok = 1
+            except Exception:
+                self._odometry_ok = 0
+                raise
             if count % self._publish_every == 0:
                 self.gateway.publish_state(state)
             count += 1
@@ -317,13 +359,20 @@ class RobotApp:
             values, hazards = await loop.run_in_executor(self._sensor_thread, read)
             values["estop_latched"] = self.motors.estop_latched
             values["led_on"] = self.gateway.headlamp
+            values["odometry_ok"] = 0 if self.localization is None else self._odometry_ok
+            values["encoder_mismatch"] = (
+                self.encoder_diagnostics.encoder_mismatch if self.encoder_diagnostics else 0
+            )
+            values["encoder_stalled"] = (
+                self.encoder_diagnostics.encoder_stalled if self.encoder_diagnostics else 0
+            )
             if self.drill:
                 values["drill_on"] = self.drill.running
                 if self.drill.simulated:
                     values["drill_simulated"] = True
             self.gateway.publish_telemetry(values)
             if hazards:
-                x_m, y_m = self.localization.position
+                x_m, y_m = self.localization.position if self.localization else (0.0, 0.0)
                 for hazard in hazards:
                     self.gateway.publish_hazard(
                         hazard.hazard_class, hazard.confidence, x_m, y_m, hazard.simulated
@@ -335,9 +384,10 @@ class RobotApp:
 def build(cfg: dict) -> RobotApp:
     motors = build_motors(cfg)  # first: outputs are off from here on
     drill = None
+    encoder_device = None
     try:
         drill = build_drill(cfg)
-        localization = build_localization(cfg, motors)
+        localization, diagnostics, encoder_device = build_localization(cfg, motors)
         gas, adc = build_gas(cfg)
         packet_log = PacketLog(
             resolve(cfg["paths"]["packet_log"]), cfg["packet_log"]["max_bytes"],
@@ -346,8 +396,11 @@ def build(cfg: dict) -> RobotApp:
         return RobotApp(
             cfg, motors, localization, gas, build_battery(cfg, adc), packet_log,
             status_led=build_status_led(cfg), adc=adc, drill=drill,
+            encoder_diagnostics=diagnostics, encoder_device=encoder_device,
         )
     except BaseException:
+        if hasattr(encoder_device, "close"):
+            encoder_device.close()
         if drill:
             drill.close()
         motors.close()

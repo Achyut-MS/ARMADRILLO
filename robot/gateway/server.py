@@ -134,6 +134,11 @@ class Gateway:
         elif command.name in ("LED_ON", "LED_OFF"):
             self.headlamp = command.name == "LED_ON"
         elif command.name == "LANDMARK_RESET":
+            if self.localization is None:
+                self.publish_telemetry(
+                    {"landmark_reset": False, "landmark_ignored_reason": "odometry disabled"}
+                )
+                return
             if hasattr(self.localization, "reset_landmarks"):
                 await asyncio.get_running_loop().run_in_executor(
                     None, self.localization.reset_landmarks
@@ -146,6 +151,11 @@ class Gateway:
                 }
             )
         else:
+            if self.localization is None:
+                self.publish_telemetry(
+                    {"landmark_ignored": True, "landmark_ignored_reason": "odometry disabled"}
+                )
+                return
             event = await asyncio.get_running_loop().run_in_executor(
                 None, self.localization.landmark_set, command.landmark_id
             )
