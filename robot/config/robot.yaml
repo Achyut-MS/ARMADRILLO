@@ -55,6 +55,7 @@ localization:
   update_rate_hz: 10
   max_tick_delta: 1000     # per sample; larger jumps are discarded as glitches
   landmarks_file: config/landmarks.json
+  allow_sim_landmarks: true
 
 imu:
   simulate: true

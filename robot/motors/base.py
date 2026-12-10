@@ -41,6 +41,7 @@ class MotorController:
         self._latched = bool(self._latch_path and self._latch_path.exists())
         self._outputs = (0.0, 0.0)
         self._last_drive = 0.0
+        self._watchdog_trips = 0
         self._lock = threading.RLock()
         self._closed = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -55,6 +56,20 @@ class MotorController:
     @property
     def estop_latched(self) -> bool:
         return self._latched
+
+    @property
+    def watchdog_trips(self) -> int:
+        with self._lock:
+            return self._watchdog_trips
+
+    @property
+    def state_name(self) -> str:
+        with self._lock:
+            if self._latched:
+                return "estop"
+            if self._outputs != (0.0, 0.0):
+                return "driving"
+            return "idle"
 
     def drive(self, command: str) -> None:
         left, right = self._mix[command]
@@ -112,6 +127,7 @@ class MotorController:
         with self._lock:
             if self._outputs != (0.0, 0.0) and self._clock() - self._last_drive >= self._watchdog_s:
                 log.warning("watchdog: no drive command, stopping")
+                self._watchdog_trips += 1
                 self.stop()
 
     def start_watchdog(self, interval_s: float = 0.02) -> None:

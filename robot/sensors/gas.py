@@ -90,6 +90,37 @@ class GasMonitor:
     def alerting(self) -> bool:
         return bool(self._tripped)
 
+    @property
+    def any_simulated(self) -> bool:
+        return any(s.simulated or s.name in self._test_modes for s in self._sensors)
+
+    def preheat_remaining_s(self) -> int:
+        elapsed = self._clock() - self._started
+        remaining = 0.0
+        for sensor in self._sensors:
+            if sensor.name in self._test_modes or sensor.already_preheated:
+                continue
+            remaining = max(remaining, sensor.preheat_s - elapsed)
+        return round(remaining)
+
+    @property
+    def all_ready(self) -> bool:
+        return self.preheat_remaining_s() == 0
+
+    @property
+    def baseline_set(self) -> bool:
+        if not self._sensors:
+            return False
+        for sensor in self._sensors:
+            if sensor.name in self._test_modes:
+                continue
+            if sensor.alert_rise_v is not None:
+                if len(self._baseline_readings.get(sensor.name, [])) < sensor.baseline_samples:
+                    return False
+            elif sensor.r0_ohm is None:
+                return False
+        return True
+
     def rearm(self) -> None:
         """Report still-active hazards again (a new client has not seen them)."""
 

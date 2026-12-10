@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor
-
+from pathlib import Path
 from typing import Optional
 
 from person1_localization import EncoderGeometry, EngineConfig
@@ -70,13 +71,31 @@ def _open_bus(number: int):
 
 
 def landmarks_for(cfg: dict) -> dict:
-    """Surveyed landmarks; simulation-only ones are added when encoders are fake."""
+    """Surveyed landmarks; simulation-only ones require BOTH simulated encoders and allow_sim_landmarks."""
 
     surveyed = load_landmarks(resolve(cfg["localization"]["landmarks_file"]))
-    if not simulated(cfg, "encoders"):
+    allow_sim = bool(cfg.get("localization", {}).get("allow_sim_landmarks", False))
+    if encoder_mode(cfg) != "simulated" or not allow_sim:
         return surveyed
     fake = {name: tuple(xy) for name, xy in cfg["simulation"]["landmarks"].items()}
     return {**fake, **surveyed}
+
+
+def _read_cpu_temp_c() -> Optional[float]:
+    thermal = Path("/sys/class/thermal/thermal_zone0/temp")
+    try:
+        if thermal.exists():
+            return round(int(thermal.read_text(encoding="utf-8").strip()) / 1000.0, 1)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _odometry_mode_label(cfg: dict) -> str:
+    mode = encoder_mode(cfg)
+    if mode in ("quadrature", "single_channel"):
+        return "real"
+    return mode
 
 
 def build_drill(cfg: dict):
@@ -256,6 +275,7 @@ class RobotApp:
         self.encoder_diagnostics = encoder_diagnostics
         self.encoder_device = encoder_device
         self._odometry_ok = 0 if localization is None else 1
+        self._started_at: Optional[float] = None
         self.cfg, self.motors, self.localization = cfg, motors, localization
         self.gas, self.battery, self.packet_log = gas, battery, packet_log
         gateway = cfg["gateway"]
@@ -273,6 +293,7 @@ class RobotApp:
         self._sensor_thread = ThreadPoolExecutor(1, "sensors")
 
     async def start(self) -> None:
+        self._started_at = time.monotonic()
         self.motors.start_watchdog()
         if self.drill:
             self.drill.start_watchdog()
@@ -367,16 +388,36 @@ class RobotApp:
 
         async def work() -> None:
             values, hazards = await loop.run_in_executor(self._sensor_thread, read)
+            odo_mode = _odometry_mode_label(self.cfg)
             values["estop_latched"] = self.motors.estop_latched
             values["led_on"] = self.gateway.headlamp
+            values["odometry_mode"] = odo_mode
+            values["odometry_simulated"] = odo_mode == "simulated"
             values["odometry_ok"] = 0 if self.localization is None else self._odometry_ok
             values["odometry_calibrated"] = 1 if _geometry_calibrated(self.cfg) else 0
+            values["imu_simulated"] = simulated(self.cfg, "imu")
+            values["gas_simulated"] = bool(
+                simulated(self.cfg, "gas") or (self.gas and self.gas.any_simulated)
+            )
+            values["gas_ready"] = 1 if (self.gas and self.gas.all_ready) else 0
+            values["gas_preheat_remaining_s"] = self.gas.preheat_remaining_s() if self.gas else 0
+            values["gas_baseline_set"] = 1 if (self.gas and self.gas.baseline_set) else 0
+            drill_fitted = bool(
+                self.cfg.get("drill", {}).get("fitted", self.drill is not None and not self.drill.simulated)
+            )
+            values["drill_fitted"] = 1 if drill_fitted else 0
+            values["uptime_s"] = round(time.monotonic() - self._started_at, 1) if self._started_at else 0.0
+            values["motors_state"] = getattr(self.motors, "state_name", "idle")
+            values["watchdog_trips"] = getattr(self.motors, "watchdog_trips", 0)
             values["encoder_mismatch"] = (
                 self.encoder_diagnostics.encoder_mismatch if self.encoder_diagnostics else 0
             )
             values["encoder_stalled"] = (
                 self.encoder_diagnostics.encoder_stalled if self.encoder_diagnostics else 0
             )
+            cpu_temp = _read_cpu_temp_c()
+            if cpu_temp is not None:
+                values["cpu_temp_c"] = cpu_temp
             if self.drill:
                 values["drill_on"] = self.drill.running
                 if self.drill.simulated:
