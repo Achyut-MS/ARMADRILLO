@@ -9,7 +9,7 @@ These are tracked separately from the locked design so it's clear what's still m
 ## Role breakdown, BOM, and timeline
 
 Not yet built out for this specific final scope. Needs:
-- Who owns IoT / ML / CG / mechanical integration across the 4-person team
+- Who owns IoT / firmware / CG / mechanical integration across the 4-person team
 - Full parts list against the locked design (chassis, tracks, debris head, camera, controller, MQ-4, MQ-136, encoders, IMU)
 - A timeline working backward from the demo date
 
@@ -17,8 +17,7 @@ Not yet built out for this specific final scope. Needs:
 
 Need a real or built pipe section — either campus access to a suitable pipe, or a self-built demo rig — to actually run the crawler through before the final demo.
 
-## Labeled data collection plan
+## Threshold alerting & manual control
 
-**Deferred (Dec 2026 — No ML for now):**
-- Debris head is manually operator-switched from the phone console (no ML recommendation).
-- Gas hazards use calibrated threshold alerts (methane from real calibration / safe vapor test; H2S from synthetic test mode only — see `04-gas-sensor-demo-plan.md`).
+- Debris/drill control (if fitted) is manually operator-switched from the phone console.
+- Gas hazards use threshold alerts (methane from voltage rise above clean-air baseline on PCF8591 AIN2; H2S from synthetic test mode only — see `04-gas-sensor-demo-plan.md`).

@@ -11,7 +11,7 @@ Tracks handle wet debris and uneven pipe interiors without the complexity of gai
 Inspired by the reference image's drill nose (see `05-rejected-concepts.md` for the reference context), but redesigned for safety and to actually contribute to the graded pillars:
 
 - **Not a rigid drill.** Real sewer blockages are soft/fibrous (grease, wet wipes, sludge), so the head functions more like a clearing/auger head than something boring through solid material.
-- **Never auto-fires.** Manually operator-switched (`DEBRIS_ON` / `DEBRIS_OFF`) from the phone console and ESTOP-interlocked so ESTOP or disconnect forces it off. **No ML for now** (Dec 2026 team decision: manual control only, no ML classifier recommendation).
+- **Never auto-fires.** Manually operator-switched (`DRILL_ON` / `DRILL_OFF`) from the phone console and ESTOP-interlocked so ESTOP or disconnect forces it off. Manual control only.
 - Framed in the report as a manually-triggered, lower-priority feature — not something the team's grade depends on if it slips.
 
 ## Camera + controller

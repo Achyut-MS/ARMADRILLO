@@ -10,7 +10,7 @@ All code and documentation created for Person 2's mobile operator console, proto
 ## 1. Documentation (`docs/person2/`)
 - [`docs/person2/PROJECT_BRIEF.md`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/docs/person2/PROJECT_BRIEF.md): Master tracker, hard rules, phase checklists, TBD isolations, and contract conflict records.
 - [`docs/person2/world-to-screen.md`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/docs/person2/world-to-screen.md): Coordinate frames, Y-inversion rationale, mathematical formulas, and pinch invariance proofs.
-- [`docs/person2/contract-proposals.md`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/docs/person2/contract-proposals.md): Formal proposals for video stream transport, `simulated` flags, `session_id` reboot recovery, and ML debris actuation.
+- [`docs/person2/contract-proposals.md`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/docs/person2/contract-proposals.md): Formal proposals for video stream transport, `simulated` flags, `session_id` reboot recovery, and manual debris/drill actuation.
 - [`docs/person2/HARDWARE_HANDOFF.md`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/docs/person2/HARDWARE_HANDOFF.md): Microcontroller integration guide, packet schemas, sequence rules, timing, and bring-up checklist.
 - [`docs/person2/FILES_CHANGED.md`](file:///c:/Users/bhaga/OneDrive/文档/GitHub/ARMADRILLO/docs/person2/FILES_CHANGED.md): Complete project inventory.
 

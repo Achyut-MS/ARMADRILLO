@@ -28,7 +28,7 @@ A small tracked crawler that goes inside a sewer or pipe, so a human does not ha
 | D10 | Gas sensors | **MQ-4 (methane) + MQ-136 (H2S)** | H2S demo uses firmware test mode only. No real H2S gas. |
 | D11 | Camera | **Raspberry Pi camera module, in first build** | Streams to the phone. |
 | D12 | Light | **One bright white LED with heatsink, pointed forward with the camera** | Part still being searched (2 W target). |
-| D13 | Debris head | **Included, manually operated** | Operator switches it on from the phone. No ML recommendation. |
+| D13 | Debris head | **Included, manually operated** | Operator switches it on from the phone (manual control only). |
 | D14 | Chassis | **Self-built, PLA** (3D printed) | Pre-built kits found but not chosen. PLA is brittle and softens around 55–60 °C; PETG or ASA is stronger if reprints are needed. |
 | D15 | Test environment | **Self-built PVC pipe rig** | Tape markers serve as landmarks. |
 | D16 | Power — Pi 5 | **Official Pi 5 supply** (5.1 V, 5 A) | Pi only. |

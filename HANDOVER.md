@@ -1,112 +1,99 @@
 # ARMADRILLO: handover and to-do list
 
-Written 1 December 2026. Start here, then read [`robot/README.md`](robot/README.md).
+Updated for the as-built hardware profile. Start here, then read
+[`robot/README.md`](robot/README.md) and
+[`docs/hardware/CONNECTIONS_AS_BUILT.md`](docs/hardware/CONNECTIONS_AS_BUILT.md).
 
 ## Where things are
 
 | Part | Location | State |
 |---|---|---|
-| Android operator app | `android/` | Builds; 89 of 89 unit tests pass |
-| Localization engine and packet schema | `Mapping/` | 14 tests pass |
-| Robot software (Raspberry Pi 5) | `robot/` | 83 tests (81 pass, 2 POSIX skips on Windows); runs fully simulated; **never run on hardware** |
-| Hardware plan, shopping list, wiring proposal | `docs/hardware/` | Prototype decisions, partly open |
-| App handoff and contract proposals | `docs/person2/` | |
-| Design docs | `01-*.md` to `06-*.md` (repository root) | Parts are out of date, see below |
+| Android operator app | `android/` | Builds on Studio JDK 21 (AGP 8.5.2 / Gradle 8.10); unit tests pass against mock/replay streams |
+| Localization engine and packet schema | `Mapping/` | 14 unit tests pass (untouched) |
+| Robot software (Raspberry Pi 5) | `robot/` | Runs simulated and with fake-bus/fake-pin tests; **never run on hardware** |
+| As-built wiring record | `docs/hardware/CONNECTIONS_AS_BUILT.md` | Authoritative wiring + differences from `HARDWARE_PLAN.md` |
+| Older design/handoff docs | `docs/hardware/`, `docs/person2/`, `01-*.md`..`06-*.md` | Partially superseded by `asbuilt.yaml` and this handover |
 
-## Run it first
+## As-built reality & what changed from earlier plans
 
-From the repository root (Linux, macOS or WSL):
+- **Profile:** `robot/config/asbuilt.yaml` supersedes `robot/config/mvp.yaml`
+  and older pin proposals in `docs/hardware/CONNECTIONS.md`.
+- **ADC:** PCF8591 8-bit I2C ADC (`0x48`, 3.3 V VCC, `AIN2` <- MQ-4 via 10k/10k
+  divider, `divider_ratio: 0.5`), NOT an ADS1115. 8-bit resolution is ~13 mV/step
+  at the ADC (~26 mV/step at the sensor) — threshold alerts only, never ppm
+  without configured calibration.
+- **Gas sensors:** MQ-4 fitted on `AIN2`. **MQ-136 is NOT fitted**; H2S exists
+  only in firmware synthetic test mode (`simulated: true`).
+- **Threshold alerts only:** predictive / model-based classification is
+  scrapped. Gas hazards trigger on voltage threshold rises (`alert_rise_v`).
+- **Four belts:** two DRV8833 drivers (`in_in` mode) driving left-front,
+  left-rear, right-front, and right-rear belts. Left ticks = mean of the two
+  left belts; right ticks = mean of the two right belts.
+- **Encoders NOT wired yet:** planned IR slot sensors + 40-slot PLA discs are
+  unwired (`encoders.mode: disabled` in `asbuilt.yaml`). With encoders
+  disabled, the robot publishes no `state` packets (`odometry_ok: 0`) rather
+  than faking a position.
+- **Status LED only:** RGB LED (`GPIO10`/`GPIO9`/`GPIO11`) is a status
+  indicator, NOT a 2 W pipe headlamp.
+- **No debris head fitted:** `drill.simulate: true` / `drill.fitted: false`;
+  Android disables the drill button when `drill_fitted=0` or `drill_simulated=true`.
 
-```bash
-python3 -m venv robot/.venv
+## Safety rules and hardware warnings (read before any powered run)
+
+1. **Add 10k pull-down resistors on the motor driver `IN` lines.** Pi 5 boot
+   levels on `GPIO5`/`GPIO6` commonly pull high. Run
+   `robot/scripts/bringup/check_gpio_boot.sh` before powering drivers.
+2. **Keep the physical kill switch pressed (open) until the gateway is running.**
+   The kill switch cuts `VM` motor power only; never rely on software ESTOP or
+   the 250 ms watchdog alone.
+3. **The 5 V 2 A supply is for light bench tests only** (tracks lifted off the
+   ground). Source a 5–8 A supply for loaded driving tests.
+4. **The pipe needs a real external light for the camera.** The RGB LED module
+   does not illuminate the pipe interior.
+5. **Set a WPA2 password on the Pi hotspot (`ARMADILLO_PSK`).** Anyone on the
+   hotspot can send drive/ESTOP commands to TCP port `8080`.
+
+## Run tests first (PC / CI)
+
+From repository root:
+
+```powershell
+# Python (Windows venv)
+robot\.venv\Scripts\python.exe -m pytest robot\tests
+
+# Mapping engine (uses robot/compat for person1_localization)
+$env:PYTHONPATH = "robot\compat"
+robot\.venv\Scripts\python.exe -m unittest discover -s Mapping\tests -t Mapping
+
+# Android (using Android Studio's JDK 21; do not upgrade AGP 8.5.2 or Gradle 8.10)
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+Set-Location android
+.\gradlew.bat testDebugUnitTest --console=plain
 ```
 
-```bash
-robot/.venv/bin/pip install -r robot/requirements-dev.txt
-```
+## USB-debugged phone / emulator / Pi hotspot quick steps
 
-```bash
-robot/.venv/bin/python -m pytest robot/tests
-```
+- **Pi hotspot (app defaults):** host `10.42.0.1`, port `8080`, video
+  `http://10.42.0.1:8081/stream`. Use the **Test connection** button in
+  Settings to verify control TCP and video HTTP independently.
+- **Android emulator:** tap **Emulator preset** in Settings (`10.0.2.2`, `8080`,
+  `http://10.0.2.2:8081/stream`) against local `robot --with-camera --h2s-test-mode`.
+- **USB-debugged phone:**
+  1. `adb reverse tcp:8080 tcp:8080` and `adb reverse tcp:8081 tcp:8081`
+  2. `adb install -r android\app\build\outputs\apk\debug\app-debug.apk`
+  3. Set host `127.0.0.1`, port `8080`, video `http://127.0.0.1:8081/stream`.
 
-```bash
-PYTHONPATH=robot/compat robot/.venv/bin/python -m unittest discover -s Mapping/tests -t Mapping
-```
+## Pi bring-up checklist (none run on hardware yet)
 
-```bash
-robot/.venv/bin/python -m robot --with-camera --h2s-test-mode
-```
-
-Android tests: the Gradle 8.10 wrapper failed with only JDK 25 and 27
-installed. This worked, using Android Studio's JDK and a Gradle 9.3.1 install
-(adjust the paths):
-
-```bash
-cd android && ANDROID_HOME=~/Android/Sdk JAVA_HOME=/opt/android-studio/jbr ~/.gradle/wrapper/dists/gradle-9.3.1-all/*/gradle-9.3.1/bin/gradle --no-daemon clean testDebugUnitTest
-```
-
-## Decisions already made
-
-- Wi-Fi hotspot from the Pi (no tether for now). Raspberry Pi 5, no separate microcontroller.
-- **No ML for now.** Gas hazards are threshold alerts.
-- The app's landmark button sends no id; the Pi applies the next surveyed landmark in order.
-- ESTOP is cleared only on the robot (`robot/scripts/clear_estop.sh`).
-- H2S is demonstrated only with the synthetic test mode. Never generate real gas.
-
-## Safety rule before any powered run
-
-Fit and test a **physical kill switch on motor power**. The software watchdog
-and ESTOP are not a safety-rated stop. Add pull-down resistors on the motor
-driver inputs, and first run with the tracks off the ground.
-
-## To do
-
-### 1. Check the software together (no hardware needed)
-- [ ] Connect the app (emulator `10.0.2.2:8080`, video `http://10.0.2.2:8081/stream`, or a USB-debugged phone via `adb reverse` on `127.0.0.1`) to the simulated robot. (`e2e_check` passes; live app/phone run pending.)
-- [ ] Press the landmark, drive, STOP, ESTOP, reset landmark, debris, and LED buttons and confirm what the app shows.
-- [x] Fix the 7 failing Android tests (6 in `ConsoleComposeUiTest`, 1 in `SettingsPreferencesTest`). All 89 unit tests pass on JDK 21.
-- [ ] Update the Gradle wrapper so it builds on current JDKs (currently Gradle 8.10 / AGP 8.5.2; tested on JDK 21).
-- [ ] Run the robot tests on Python 3.11 (the Pi's version; tested on 3.12 and 3.13).
-
-USB-debugged phone quick steps (against local simulator `robot\.venv\Scripts\python.exe -m robot --with-camera --h2s-test-mode`):
-1. `adb reverse tcp:8080 tcp:8080` and `adb reverse tcp:8081 tcp:8081`
-2. `adb install -r android\app\build\outputs\apk\debug\app-debug.apk`
-3. In app **SETTINGS**: choose **STREAM (TCP / Wi-Fi)**, host `127.0.0.1`, port `8080`, video URL `http://127.0.0.1:8081/stream`, tap **APPLY SETTINGS**.
-
-### 2. Buy and build
-- [ ] Buy the remaining parts: [`docs/hardware/SHOPPING_LIST.md`](docs/hardware/SHOPPING_LIST.md).
-- [ ] Choose the kill switch and the crawler power cable.
-- [ ] Build the chassis; mount motors, encoder discs and sensors. Keep the IMU away from motor wiring.
-- [ ] Get a bigger motor supply (5 A or 8 A). The 2 A box is for light tests only.
-- [ ] Build the PVC pipe test rig.
-
-### 3. Bring up on the Pi, in this order
-Details in [`robot/README.md`](robot/README.md#bring-up-order).
-- [ ] `robot/scripts/install.sh`, then `setup_hotspot.sh` (neither script has ever been run).
-- [ ] Connect a real phone; test Wi-Fi range inside the pipe.
-- [ ] Camera.
-- [ ] Motors. For the DRV8833 set `motors.mode: in_in` and enter the pins in `robot/config/robot.yaml` (proposals in `docs/hardware/CONNECTIONS.md`, unverified).
-- [ ] Encoders: set pins; measure wheel radius, ticks per revolution and track width.
-- [ ] IMU: set `imu.model: mpu6050` if you buy the MPU-6050 (default is `bno055`). Check that turning left increases the heading, and measure drift.
-- [ ] Survey landmarks into `robot/config/landmarks.json`, **in the order the robot reaches them**. None have coordinates yet, so the button does nothing on real hardware.
-- [ ] Gas sensors: voltage dividers before the ADS1115, preheat, then `calibrate_gas`. Fill in divider ratio, load resistor, R0, curve and alert threshold. Until then no gas alert can trigger.
-- [ ] Battery reading (no battery chosen yet).
-- [ ] Measure watchdog and ESTOP stopping time on the real motors.
-
-### 4. Features not built
-- [x] **Debris head control.** Implemented as hold-to-run `DRILL_ON` / `DRILL_OFF` across robot (`Drill` with 250 ms watchdog, stopped on drive/STOP/ESTOP/disconnect, simulated by default; pins TBD) and Android (`DrillButton`). Robot still rejects legacy `DEBRIS_ACTUATE`.
-- [x] **LED light** switching (`LED_ON` / `LED_OFF` across robot `Gateway.headlamp`/`status_led` and Android `LedButton`).
-- [x] Tell the operator when a landmark press is ignored (robot emits `landmark_ignored`, `landmark_ignored_reason`, `landmark_ignored_count` telemetry; app displays `SystemAlert.LandmarkIgnored` in `AlertsBar`).
-- [x] A way to restart the landmark sequence without restarting the gateway (`LANDMARK_RESET` command + Android `RESET LM` button).
-- [x] Wire `onLandmarkApplied` in the app (`ConsoleViewModel` clears pending explicit-id landmarks when `EventPacket` arrives; local fallback now runs only for `ReplayTransportClient`).
-- [ ] A remote ESTOP clear, only if the team wants one. The app's "Clear latch" does not clear the robot.
-- [ ] Authentication: anyone on the hotspot can take control.
-
-### 5. Team agreements and documents
-- [ ] Person 1 to agree the optional `landmark_id`, the `simulated` flag, hazard/telemetry shapes, and `DRILL_*`/`LED_*`/`LANDMARK_RESET` proposals ([`robot/docs/contract-notes.md`](robot/docs/contract-notes.md), `docs/person2/contract-proposals.md`).
-- [x] Replace the placeholder H2S test curve with one based on the MQ-136 datasheet, or say it is made up (explicitly documented as a made-up placeholder curve in `04-gas-sensor-demo-plan.md`, `robot/README.md`, and `robot/config/robot.yaml`).
-- [x] Remove ML claims from `README.md`, `01-architecture.md`, `04-gas-sensor-demo-plan.md` and `06-open-items.md` (still state this plainly to evaluators).
-- [x] Update the tether-versus-wireless text in the design docs.
-- [x] Fix the `docs/0*.md` links in `README.md`: those files are at the repository root.
-- [x] Delete the accidentally committed `android/.kotlin/errors/*.log` and ignore `android/.kotlin/`.
-- [ ] Assign roles and a timeline; rehearse the demo and the spoken "H2S is simulated" statement.
+- [ ] Add 10k pull-downs on motor IN lines and verify `check_gpio_boot.sh`
+- [ ] Verify `install.sh` + `sudo ARMADILLO_PSK='...' robot/scripts/setup_hotspot.sh`
+- [ ] Run `python -m robot.scripts.bringup.check_i2c` (`0x48` PCF8591, `0x68` MPU-6050)
+- [ ] Run `python -m robot.scripts.bringup.test_camera --config robot/config/asbuilt.yaml`
+- [ ] Run `python -m robot.scripts.bringup.test_imu --config robot/config/asbuilt.yaml` (verify left turn increases yaw, check `imu.invert`)
+- [ ] Run `python -m robot.scripts.bringup.test_motors --config robot/config/asbuilt.yaml --wheels-lifted` (check each of 4 belts & invert flags)
+- [ ] Run `python -m robot.scripts.bringup.test_gas --config robot/config/asbuilt.yaml` (MQ-4 preheat & clean-air baseline)
+- [ ] Wire 4 IR slot encoders, update `asbuilt.yaml` `encoders.mode`, run `test_encoders.py`
+- [ ] Run `calibrate_odometry.py --distance-m 1.0` to generate `robot/config/calibration.yaml`
+- [ ] Add an external pipe light for the camera and source a higher-current (5–8 A) motor supply
+- [ ] Survey landmarks into `robot/config/landmarks.json` in traversal order
+- [ ] Test end-to-end phone control inside the PVC pipe rig and verify kill switch + ESTOP + watchdog stopping time

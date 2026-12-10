@@ -58,11 +58,9 @@ The robot publishes `telemetry.estop_latched` so the state is visible.
 
 ## 5. Hazard `class` and `confidence`
 
-**No ML for now** (team decision, Dec 2026). Gas hazards are plain threshold
-trips. Classes are `methane` and `H2S` (as in `tools/fake_robot`).
-`confidence` is a fixed value from config (default 1.0) and carries no meaning.
-`04-gas-sensor-demo-plan.md` still describes an ML classification step, so say
-in the demo and report that there is none.
+Gas hazards are threshold alerts only (threshold trips on sensor voltage/rise).
+Classes are `methane` and `H2S` (as in `tools/fake_robot`).
+`confidence` is a fixed value from config (default 1.0) and carries no predictive meaning.
 
 ## 6. `DRILL_ON`, `DRILL_OFF`, `LED_ON`, `LED_OFF` (replacing `DEBRIS_ACTUATE`)
 

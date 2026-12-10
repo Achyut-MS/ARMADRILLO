@@ -70,7 +70,7 @@ The following are distinct contract extension proposals (documented in `docs/per
 1. **Video Stream Transport**: Standardized dedicated out-of-band HTTP MJPEG stream (`http://<host>:8081/stream`, multipart/x-mixed-replace) via `VideoSource` interface.
 2. **`simulated` Flag Proposal**: Optional boolean flag on hazard/state packets to mark lab synthetic data with `[SIMULATED]` badges.
 3. **`session_id` Proposal**: Optional session string for tracking robot microcontroller reboots.
-4. **Debris Actuation Workflow Proposal**: Operator manual confirmation seam for ML debris recommendations (kept disabled/"not wired").
+4. **Debris Actuation Workflow Proposal**: Operator manual confirmation workflow for drill/debris control (kept disabled unless fitted).
 
 ## 5. Identified Conflicts
 

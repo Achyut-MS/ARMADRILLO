@@ -28,7 +28,7 @@ Live camera inspection requires high-bandwidth, low-latency video streaming. The
 - **Purpose**: Enables the mobile app's `SequenceGate` and `SessionRepository` to authoritatively distinguish a robot microcontroller reboot (which resets packet sequence to 0) from temporary Wi-Fi reconnection without restarting the operator's survey path.
 
 ### 2.4 Manual Debris Head (Superseded by Drill Proposal)
-- Earlier design docs proposed ML-recommended `DEBRIS_ACTUATE`; **no ML is used for now**. Manual control is implemented via the hold-to-run `DRILL_ON` / `DRILL_OFF` commands below.
+- Manual control is implemented via the hold-to-run `DRILL_ON` / `DRILL_OFF` commands below (threshold-only sensing; automated recommendations were scrapped).
 
 ### 2.5 `landmark_id` on `LANDMARK_SET`
 - **Status**: PROPOSAL, not agreed. Needs sign-off from **Person 1 (schema/engine)**. The app side is implemented so the two ends can be integrated; `Mapping/` and `robot_to_app_v1.schema.json` are unchanged.

@@ -8,7 +8,7 @@ Person 1's dead reckoning localization and mapping engine is implemented in Pyth
 
 Therefore, the onboard robot hardware architecture **requires an onboard companion computer / edge gateway** (e.g., Raspberry Pi Compute Module, Jetson Nano, or equivalent embedded Linux SBC) to perform the following core responsibilities:
 1. **Execute Localization Engine**: Host and run Person 1's Python dead reckoning mapping engine, processing raw wheel encoder ticks and IMU data.
-2. **Multiplex Streams onto Single Inbound Link**: Ingest `state` fixes from the dead reckoning engine, `landmark_applied` events, ML `hazard` detections, and hardware `telemetry` readings, serializing and merging them into the unified single-carrier JSON lines socket stream consumed by the mobile app.
+2. **Multiplex Streams onto Single Inbound Link**: Ingest `state` fixes from the dead reckoning engine, `landmark_applied` events, threshold-based `hazard` detections, and hardware `telemetry` readings, serializing and merging them into the unified single-carrier JSON lines socket stream consumed by the mobile app.
 3. **Route Inbound Commands**: Ingest outbound command packets (`FORWARD`, `REVERSE`, `LEFT`, `RIGHT`, `STOP`, `ESTOP`, `LANDMARK_SET`) from the mobile app, acknowledge/log them, and route motor actuation signals down to the real-time microcontroller (MCU) via low-latency UART / SPI / CAN / PWM.
 
 ---
@@ -71,7 +71,7 @@ Emitted immediately after a landmark anchor is processed.
 ```
 
 ### 3.3 Hazard Packet (`type: "hazard"`)
-Emitted whenever the sensing/ML pillar detects a pipe anomaly.
+Emitted whenever the gas monitoring thresholds detect a hazard anomaly.
 ```json
 {
   "v": 1,
@@ -194,7 +194,7 @@ Follow these exact steps when integrating real hardware:
 | **ESTOP Priority** | Immediate emission at 20 Hz, unblocked by navigation or queue | **VERIFIED** (Tested with saturated loopback stream) |
 | **Fail-Safe Control** | Link drop stops command emission and displays `CONTROL LOST` | **VERIFIED** (Tested on disconnect) |
 | **Camera Feed Seam** | Placeholder panel with proposed HTTP stream endpoint | **READY** (Documented in proposals) |
-| **Debris Assist Seam** | ML recommendation panel with manual actuation disabled | **READY** (Documented in proposals) |
+| **Debris Assist Seam** | Manual operator drill/debris panel (disabled when not fitted) | **READY** (Documented in proposals) |
 | **Companion Computer** | Linux SBC (RPi/Jetson) running Python engine & stream multiplexer | **SPECIFIED** (Section 1.1) |
 | **Motion Watchdog** | Robot halts autonomously if keep-alives stop for $> 250\text{ ms}$ | **REQUIRED** (Section 4.3) |
 | **Physical Kill Switch** | Hardwired chassis / tether power interrupter (App ESTOP is non-SIL) | **RECOMMENDED** (Section 4.4) |

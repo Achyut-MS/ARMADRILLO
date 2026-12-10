@@ -14,13 +14,13 @@ Real calibration-grade H2S comes in pressurized cylinders sold to industrial buy
 
 ### H2S demo instead uses a firmware "test mode"
 
-- Injects a synthetic H2S voltage curve into the same live pipeline: **sensor input → threshold check → hazard alert → map marker** (**no ML is used for now** — plain threshold alert).
+- Injects a synthetic H2S voltage curve into the same live pipeline: **sensor input -> threshold check -> hazard alert -> map marker** (plain threshold alert).
 - The current H2S test curve in `robot/config/robot.yaml` is a **made-up placeholder curve** (not fitted from the MQ-136 datasheet); replace it with a datasheet curve before evaluation or state plainly that it is synthetic.
 - Requires an explicit, spoken disclaimer to evaluators that this is a simulated event.
 
 ## Reporting honesty
 
-**No ML is used for now** (Dec 2026 decision): both methane and H2S hazard alerts are calibrated threshold checks, and the H2S demo uses a synthetic test-mode curve rather than real-gas exposure. State both points plainly in the report and demo rather than claiming ML classification.
+Both methane and H2S hazard alerts are voltage/calibration threshold checks, and the H2S demo uses a synthetic test-mode curve rather than real-gas exposure (MQ-136 is not fitted on the as-built crawler). State both points plainly in the report and demo.
 
 ## Pre-demo checklist
 

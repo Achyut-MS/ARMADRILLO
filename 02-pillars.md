@@ -1,6 +1,6 @@
-# Pillar Breakdown — IoT / ML / CG
+# Pillar Breakdown — IoT / Threshold Analytics / CG
 
-The course requires roughly equal contribution from IoT, ML, and computer graphics. Every subsystem below is chosen partly to earn its keep against this constraint, not just for mechanical novelty.
+The system focuses on IoT telemetry, threshold-based gas hazard alerting, and live 2D computer graphics. Every subsystem below earns its place functionally rather than being mechanical novelty.
 
 ## IoT — data collection
 
@@ -11,12 +11,12 @@ The course requires roughly equal contribution from IoT, ML, and computer graphi
 
 All reporting live data from the crawler to the operator console.
 
-## ML — processing/analysis
+## Telemetry & threshold analysis
 
-1. **Gas-hazard classification** from sensor + camera fusion.
-2. **Debris-vs-not recommendation** for the debris head — operator-confirmed, never automatic.
+1. **Gas-hazard threshold alerting** from clean-air baseline tracking and rise-threshold comparison.
+2. **Manual operator confirmation** for auxiliary actuators (if fitted), never autonomous triggering.
 
-Both give the ML pillar a real functional role rather than a bolt-on demo model.
+Both keep hazard reporting predictable and safety-interlocked on embedded hardware.
 
 ## CG — computer graphics
 
@@ -27,4 +27,4 @@ Live 3D tube path map, built from dead-reckoning position data, with hazard mark
 
 ## Why this split works
 
-Each pillar has a subsystem whose absence would be immediately obvious in a demo — gas sensors and encoders for IoT, the two classifiers for ML, the live 3D map for CG — rather than one dominant subsystem with the other two pillars represented by minor add-ons.
+Each pillar has a subsystem whose absence would be immediately obvious in a demo — gas sensors and encoders for IoT, deterministic threshold alerting and health diagnostics for processing, and the live 2D path map for CG.

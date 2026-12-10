@@ -6,7 +6,7 @@
 ## What was rejected
 
 - **Full 3D reconstruction / photogrammetry** — the original higher-effort plan, explicitly dropped per the team's request.
-- **Flat 2D top-down line map** — technically simpler, but judged too thin to carry equal weight against the IoT and ML pillars.
+- **Flat 2D top-down line map** — technically simpler, but later adopted in an upgraded hardware-accelerated Android 2D HUD specification (see revision note above).
 
 ## Locked approach
 
