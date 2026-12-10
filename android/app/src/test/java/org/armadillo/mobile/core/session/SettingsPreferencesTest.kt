@@ -16,6 +16,18 @@ import kotlin.test.assertEquals
 class SettingsPreferencesTest {
 
     @Test
+    fun testDefaultSettingsUsePiHotspot() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("armadillo_settings", Context.MODE_PRIVATE).edit().clear().commit()
+        val prefs = SettingsPreferences(context)
+
+        val defaults = prefs.loadSettings()
+        assertEquals("10.42.0.1", defaults.tcpHost)
+        assertEquals(8080, defaults.tcpPort)
+        assertEquals("http://10.42.0.1:8081/stream", defaults.videoUrl)
+    }
+
+    @Test
     fun testSaveAndLoadSettingsInPreferences() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SettingsPreferences(context)

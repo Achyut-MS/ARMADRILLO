@@ -10,8 +10,8 @@ class SettingsPreferences(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("armadillo_settings", Context.MODE_PRIVATE)
 
     fun loadSettings(): SettingsState {
-        val host = prefs.getString(KEY_TCP_HOST, "127.0.0.1") ?: "127.0.0.1"
-        val port = prefs.getInt(KEY_TCP_PORT, 8080)
+        val host = prefs.getString(KEY_TCP_HOST, DEFAULT_HOST) ?: DEFAULT_HOST
+        val port = prefs.getInt(KEY_TCP_PORT, DEFAULT_PORT)
         val defaultVideoUrl = "http://$host:8081/stream"
         val videoUrl = prefs.getString(KEY_VIDEO_URL, defaultVideoUrl) ?: defaultVideoUrl
         val staleTimeoutMs = prefs.getLong(KEY_STALE_TIMEOUT_MS, 1500L)
@@ -60,6 +60,9 @@ class SettingsPreferences(context: Context) {
     }
 
     companion object {
+        const val DEFAULT_HOST = "10.42.0.1"
+        const val DEFAULT_PORT = 8080
+        const val DEFAULT_VIDEO_URL = "http://10.42.0.1:8081/stream"
         private const val KEY_TCP_HOST = "tcp_host"
         private const val KEY_TCP_PORT = "tcp_port"
         private const val KEY_VIDEO_URL = "video_url"
