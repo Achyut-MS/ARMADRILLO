@@ -43,6 +43,16 @@ def build_motors(cfg: dict):
     return GpioMotors(m["left_channels"], m["right_channels"], mode=m["mode"], **safety)
 
 
+def _geometry_calibrated(cfg: dict) -> bool:
+    if encoder_mode(cfg) == "disabled":
+        return False
+    geom = cfg.get("geometry", {})
+    return all(
+        geom.get(key) is not None and float(geom[key]) > 0
+        for key in ("wheel_radius_m", "ticks_per_revolution", "track_width_m")
+    )
+
+
 def _geometry(cfg: dict) -> EncoderGeometry:
     keys = ("wheel_radius_m", "ticks_per_revolution", "track_width_m")
     measured = {key: cfg["geometry"][key] for key in keys}
@@ -360,6 +370,7 @@ class RobotApp:
             values["estop_latched"] = self.motors.estop_latched
             values["led_on"] = self.gateway.headlamp
             values["odometry_ok"] = 0 if self.localization is None else self._odometry_ok
+            values["odometry_calibrated"] = 1 if _geometry_calibrated(self.cfg) else 0
             values["encoder_mismatch"] = (
                 self.encoder_diagnostics.encoder_mismatch if self.encoder_diagnostics else 0
             )
