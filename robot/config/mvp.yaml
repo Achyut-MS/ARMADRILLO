@@ -1,3 +1,5 @@
+# NOTE: robot/config/asbuilt.yaml supersedes this file for the owned as-built wiring
+# (PCF8591 ADC at 0x48 AIN2 instead of Glyph S3, real DRV8833 motor pins, disabled encoders until wired).
 # ARMADRILLO robot configuration: MVP profile for the parts owned on 2026-12-03.
 # Run with:  robot/.venv/bin/python -m robot --config robot/config/mvp.yaml --with-camera
 # `null` means TBD: not decided or not measured. Do not guess values.
