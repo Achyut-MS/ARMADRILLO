@@ -483,4 +483,30 @@ class ConsoleViewModelTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun testTelemetryUpdatesHonestyBannersAndMapPositionStatusLabel() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val client = FakeTransport()
+        val repo = SessionRepository(client, scope = scope)
+        val connMachine = ConnectionStateMachine(client, repo, enableTicker = false, scope = scope)
+        val dispatcher = CommandDispatcher(client, scope = scope)
+        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope, enableStaleTicker = false)
+
+        try {
+            scope.advanceTimeBy(10)
+            client.inboundPackets.emit(
+                """{"v":1,"type":"telemetry","sequence":0,"timestamp_ms":100,"telemetry":{"odometry_mode":"disabled","odometry_ok":0,"imu_simulated":true,"gas_simulated":true}}"""
+            )
+            scope.advanceTimeBy(10)
+
+            assertEquals("NO POSITION FIX", viewModel.uiState.value.map.positionStatusLabel)
+            assertTrue(viewModel.uiState.value.honestyBanners.any { it.contains("NO POSITION FIX") })
+            assertTrue(viewModel.uiState.value.honestyBanners.any { it.contains("SIMULATED IMU") })
+            assertTrue(viewModel.uiState.value.honestyBanners.any { it.contains("SIMULATED GAS") })
+        } finally {
+            connMachine.stop()
+            scope.cancel()
+        }
+    }
 }

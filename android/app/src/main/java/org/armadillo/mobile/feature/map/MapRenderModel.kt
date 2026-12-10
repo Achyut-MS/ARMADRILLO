@@ -96,5 +96,6 @@ data class MapRenderModel(
     val clusteredHazards: List<ClusteredHazardRender> = emptyList(),
     val driftUncertaintyCircle: CircleRender? = null,
     val robotMarker: RobotMarkerRender? = null,
-    val disclaimer: DisclaimerRender? = null
+    val disclaimer: DisclaimerRender? = null,
+    val positionStatusLabel: String? = null
 )

@@ -46,11 +46,13 @@ import org.armadillo.mobile.ui.components.DriveDirection
 import org.armadillo.mobile.ui.components.DrivePad
 import org.armadillo.mobile.ui.components.EstopButton
 import org.armadillo.mobile.ui.components.HazardListPanel
+import org.armadillo.mobile.ui.components.HonestyBannerBar
 import org.armadillo.mobile.ui.components.LandmarkButton
 import org.armadillo.mobile.ui.components.LandmarkResetButton
 import org.armadillo.mobile.ui.components.LedButton
 import org.armadillo.mobile.ui.components.MapCanvas
 import org.armadillo.mobile.ui.components.PacketStatsPanel
+import org.armadillo.mobile.ui.components.RobotStatusPanel
 import org.armadillo.mobile.ui.components.TelemetryPanel
 import org.armadillo.mobile.ui.theme.AccentCyan
 import org.armadillo.mobile.ui.theme.DarkBackground
@@ -245,10 +247,23 @@ private fun PortraitConsoleLayout(
                 AlertsBar(alerts = uiState.alerts)
             }
 
+            if (uiState.honestyBanners.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                HonestyBannerBar(banners = uiState.honestyBanners)
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            RobotStatusPanel(status = uiState.robotStatus)
+
             Spacer(modifier = Modifier.height(6.dp))
 
             // Telemetry Cards
             TelemetryPanel(model = uiState.telemetry)
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            RobotStatusPanel(status = uiState.robotStatus)
 
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -365,6 +380,11 @@ private fun LandscapeConsoleLayout(
                 AlertsBar(alerts = uiState.alerts)
             }
 
+            if (uiState.honestyBanners.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                HonestyBannerBar(banners = uiState.honestyBanners)
+            }
+
             Spacer(modifier = Modifier.height(4.dp))
 
             MapCanvas(
@@ -423,6 +443,10 @@ private fun LandscapeConsoleLayout(
             Spacer(modifier = Modifier.height(8.dp))
 
             TelemetryPanel(model = uiState.telemetry)
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            RobotStatusPanel(status = uiState.robotStatus)
 
             Spacer(modifier = Modifier.height(8.dp))
 

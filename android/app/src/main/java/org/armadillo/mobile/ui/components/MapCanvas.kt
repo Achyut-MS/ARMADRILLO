@@ -299,6 +299,30 @@ fun MapCanvas(
             modifier = Modifier.align(Alignment.TopStart)
         )
 
+        renderModel.positionStatusLabel?.let { statusLabel ->
+            val labelColor = if (statusLabel == "NO POSITION FIX") StatusRed else StatusAmber
+            Surface(
+                color = DarkSurface.copy(alpha = 0.92f),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, labelColor),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp)
+                    .testTag("map_position_status_label")
+            ) {
+                Text(
+                    text = statusLabel,
+                    style = TextStyle(
+                        color = labelColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    ),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+
         // Floating Map Controls (Follow & Reset)
         Surface(
             color = DarkSurface.copy(alpha = 0.85f),

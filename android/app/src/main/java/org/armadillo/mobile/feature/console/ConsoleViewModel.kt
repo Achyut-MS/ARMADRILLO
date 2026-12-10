@@ -76,6 +76,7 @@ class ConsoleViewModel(
                 }
 
                 val latestState = appState.latestState
+                val robotStatus = RobotStatusState.fromTelemetry(appState.telemetry)
 
                 val isStale = connState == ConnectionState.STALE
                 val ageSec = connectionStateMachine.ageOfLastFixMs / 1000.0
@@ -86,7 +87,8 @@ class ConsoleViewModel(
                     viewport = viewport,
                     isStale = isStale,
                     positionAgeSec = ageSec,
-                    staleTimeoutSec = staleTimeoutSec
+                    staleTimeoutSec = staleTimeoutSec,
+                    positionStatusLabel = robotStatus.mapPositionLabel
                 )
 
                 val telemetryState = TelemetryPanelState.fromMap(
@@ -98,14 +100,15 @@ class ConsoleViewModel(
                 val hazardsState = HazardListState(hazards = appState.hazards)
                 val statsState = PacketStatsPanelState(stats = appState.stats)
 
-                Quadruple(mapModel, telemetryState, hazardsState, statsState)
-            }.conflate().collect { (mapModel, telemetryState, hazardsState, statsState) ->
+                RenderSnapshot(mapModel, telemetryState, robotStatus, hazardsState, statsState)
+            }.conflate().collect { snapshot ->
                 _uiState.update { current ->
                     current.copy(
-                        map = mapModel,
-                        telemetry = telemetryState,
-                        hazards = hazardsState,
-                        packetStats = statsState
+                        map = snapshot.map,
+                        telemetry = snapshot.telemetry,
+                        robotStatus = snapshot.robotStatus,
+                        hazards = snapshot.hazards,
+                        packetStats = snapshot.packetStats
                     )
                 }
             }
@@ -358,4 +361,10 @@ class ConsoleViewModel(
     }
 }
 
-private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+private data class RenderSnapshot(
+    val map: org.armadillo.mobile.feature.map.MapRenderModel,
+    val telemetry: TelemetryPanelState,
+    val robotStatus: RobotStatusState,
+    val hazards: HazardListState,
+    val packetStats: PacketStatsPanelState
+)

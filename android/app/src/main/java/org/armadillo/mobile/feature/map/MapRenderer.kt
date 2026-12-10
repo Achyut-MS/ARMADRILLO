@@ -31,7 +31,8 @@ object MapRenderer {
         viewport: ViewportState,
         isStale: Boolean = false,
         positionAgeSec: Double = 0.0,
-        staleTimeoutSec: Double = 1.5
+        staleTimeoutSec: Double = 1.5,
+        positionStatusLabel: String? = null
     ): MapRenderModel {
         val w = viewport.canvasWidthPx
         val h = viewport.canvasHeightPx
@@ -149,7 +150,8 @@ object MapRenderer {
             clusteredHazards = clusteredHazards,
             driftUncertaintyCircle = driftCircle,
             robotMarker = robotMarker,
-            disclaimer = disclaimer
+            disclaimer = disclaimer,
+            positionStatusLabel = positionStatusLabel
         )
     }
 
