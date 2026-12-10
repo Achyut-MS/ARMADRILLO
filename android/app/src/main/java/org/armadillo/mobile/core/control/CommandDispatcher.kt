@@ -161,11 +161,13 @@ class CommandDispatcher(
 
         // 2. Emit ESTOP immediately (bypasses all normal queues)
         val immediatePacket = try {
-            val packet = emitter.emit(CommandType.ESTOP)
-            if (isLinkActive) {
+            val result = emitter.emitWithResult(CommandType.ESTOP)
+            if (result.delivered && isLinkActive) {
                 _estopDeliveryStatus.value = EstopDeliveryStatus.DELIVERING
+            } else {
+                _estopDeliveryStatus.value = EstopDeliveryStatus.NOT_DELIVERED
             }
-            packet
+            result.packet
         } catch (_: Exception) {
             _estopDeliveryStatus.value = EstopDeliveryStatus.NOT_DELIVERED
             CommandPacket(v = 1, sequence = -1, timestamp_ms = System.currentTimeMillis(), command = CommandType.ESTOP)
@@ -177,9 +179,11 @@ class CommandDispatcher(
             while (isActive) {
                 delay(50L)
                 try {
-                    emitter.emit(CommandType.ESTOP)
-                    if (isLinkActive) {
+                    val result = emitter.emitWithResult(CommandType.ESTOP)
+                    if (result.delivered && isLinkActive) {
                         _estopDeliveryStatus.value = EstopDeliveryStatus.DELIVERING
+                    } else {
+                        _estopDeliveryStatus.value = EstopDeliveryStatus.NOT_DELIVERED
                     }
                 } catch (_: Exception) {
                     _estopDeliveryStatus.value = EstopDeliveryStatus.NOT_DELIVERED

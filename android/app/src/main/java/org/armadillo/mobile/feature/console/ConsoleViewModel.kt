@@ -235,11 +235,18 @@ class ConsoleViewModel(
     }
 
     suspend fun clearEstop(confirmed: Boolean = true): Boolean = withContext(Dispatchers.Default) {
-        commandDispatcher.clearEstopLatch(confirmed)
+        val cleared = commandDispatcher.clearEstopLatch(confirmed)
+        if (cleared) {
+            val alert = SystemAlert.EstopClearedLocally(timestampMs = clock())
+            _operatorAlerts.update { current ->
+                (listOf(alert) + current.filterNot { it is SystemAlert.EstopClearedLocally }).take(5)
+            }
+        }
+        cleared
     }
 
     suspend fun resetEstop() = withContext(Dispatchers.Default) {
-        commandDispatcher.resetEstop()
+        clearEstop(confirmed = true)
     }
 
     suspend fun sendLandmark(landmarkId: String? = null) = withContext(Dispatchers.Default) {

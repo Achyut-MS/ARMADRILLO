@@ -20,6 +20,7 @@ class CommandDispatcherTest {
 
     class MockTransportClient : TransportClient {
         val sentPackets = mutableListOf<CommandPacket>()
+        var nextSendResult: Boolean = true
         val _inboundPackets = MutableSharedFlow<String>()
         override val inboundPackets = _inboundPackets
         val _linkEvents = MutableStateFlow<LinkEvent>(LinkEvent.Connected)
@@ -35,7 +36,7 @@ class CommandDispatcherTest {
 
         override suspend fun send(commandPacket: CommandPacket): Boolean {
             sentPackets.add(commandPacket)
-            return true
+            return nextSendResult
         }
     }
 
@@ -284,5 +285,20 @@ class CommandDispatcherTest {
         // 3. Stub response event arrives for LM-01 -> pending state cleared
         dispatcher.onLandmarkApplied("LM-01")
         assertFalse(dispatcher.pendingLandmarks.value.contains("LM-01"))
+    }
+
+    @Test
+    fun testEstopSendFailureSetsNotDeliveredEvenWhenLinkConnected() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val mockTransport = MockTransportClient()
+        mockTransport.nextSendResult = false
+        val dispatcher = CommandDispatcher(transportClient = mockTransport, scope = scope)
+
+        scope.advanceTimeBy(1)
+        dispatcher.sendEstop()
+        scope.advanceTimeBy(60)
+
+        assertEquals(EstopDeliveryStatus.NOT_DELIVERED, dispatcher.estopDeliveryStatus.value)
+        dispatcher.clearEstopLatch(confirmed = true)
     }
 }

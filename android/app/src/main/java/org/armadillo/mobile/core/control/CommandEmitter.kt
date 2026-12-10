@@ -6,6 +6,11 @@ import org.armadillo.mobile.core.model.CommandPacket
 import org.armadillo.mobile.core.model.CommandType
 import org.armadillo.mobile.core.transport.TransportClient
 
+data class CommandEmitResult(
+    val packet: CommandPacket,
+    val delivered: Boolean
+)
+
 class CommandEmitter(
     private val transportClient: TransportClient,
     private val clock: () -> Long = { System.currentTimeMillis() }
@@ -15,7 +20,7 @@ class CommandEmitter(
 
     val currentSequence: Long get() = nextSequence
 
-    suspend fun emit(commandType: CommandType, landmarkId: String? = null): CommandPacket {
+    suspend fun emitWithResult(commandType: CommandType, landmarkId: String? = null): CommandEmitResult {
         require(landmarkId == null || commandType == CommandType.LANDMARK_SET) {
             "landmark_id is only allowed on LANDMARK_SET"
         }
@@ -31,9 +36,12 @@ class CommandEmitter(
             command = commandType,
             landmark_id = landmarkId
         )
-        transportClient.send(packet)
-        return packet
+        val delivered = transportClient.send(packet)
+        return CommandEmitResult(packet = packet, delivered = delivered)
     }
+
+    suspend fun emit(commandType: CommandType, landmarkId: String? = null): CommandPacket =
+        emitWithResult(commandType, landmarkId).packet
 
     fun resetSequence() {
         nextSequence = 0L

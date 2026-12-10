@@ -57,4 +57,9 @@ sealed interface SystemAlert {
         override val timestampMs: Long,
         override val message: String = "LANDMARK IGNORED: $reason"
     ) : SystemAlert
+
+    data class EstopClearedLocally(
+        override val timestampMs: Long,
+        override val message: String = "ESTOP cleared on app only — robot latch must be cleared on the robot"
+    ) : SystemAlert
 }

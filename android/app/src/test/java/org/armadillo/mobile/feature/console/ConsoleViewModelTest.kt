@@ -459,4 +459,28 @@ class ConsoleViewModelTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun testClearEstopShowsRobotLatchMustBeClearedNotice() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val client = FakeTransport()
+        val repo = SessionRepository(client, scope = scope)
+        val connMachine = ConnectionStateMachine(client, repo, enableTicker = false, scope = scope)
+        val dispatcher = CommandDispatcher(client, scope = scope)
+        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope, enableStaleTicker = false)
+
+        try {
+            viewModel.triggerEstop()
+            scope.advanceTimeBy(10)
+            assertTrue(viewModel.clearEstop(confirmed = true))
+            scope.advanceTimeBy(10)
+
+            val notice = viewModel.uiState.value.alerts.filterIsInstance<SystemAlert.EstopClearedLocally>()
+            assertEquals(1, notice.size)
+            assertTrue(notice.first().message.contains("robot latch must be cleared on the robot"))
+        } finally {
+            connMachine.stop()
+            scope.cancel()
+        }
+    }
 }
