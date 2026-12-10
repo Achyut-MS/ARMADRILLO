@@ -156,8 +156,10 @@ def build_localization(cfg: dict, motors) -> tuple[Optional[LocalizationService]
 
         settings = cfg["imu"]
         driver = {"bno055": imu.Bno055, "mpu6050": imu.Mpu6050}[settings["model"]]
-        address = {} if settings["address"] is None else {"address": settings["address"]}
-        device = driver(_open_bus(settings["i2c_bus"]), **address)
+        kwargs = {} if settings["address"] is None else {"address": settings["address"]}
+        if settings["model"] == "mpu6050" and "max_calibration_spread_deg_s" in settings:
+            kwargs["max_calibration_spread_deg_s"] = float(settings["max_calibration_spread_deg_s"])
+        device = driver(_open_bus(settings["i2c_bus"]), **kwargs)
         read_yaw = imu.YawReference(device.read_yaw_deg, invert=settings["invert"])
 
     loc = cfg["localization"]

@@ -84,6 +84,41 @@ def test_mpu6050_integrates_gyro_z():
     assert imu.read_yaw_deg() == pytest.approx(20.0)
 
 
+def test_mpu6050_3s_calibration_aborts_if_robot_moves():
+    class SequenceBus(FakeBus):
+        def __init__(self, samples):
+            super().__init__({0x75: 0x68})
+            self._samples = iter(samples)
+
+        def read_i2c_block_data(self, address, register, length):
+            if register == Mpu6050.GYRO_Z:
+                val = next(self._samples)
+                return [(val >> 8) & 0xFF, val & 0xFF]
+            return super().read_i2c_block_data(address, register, length)
+
+    # Stationary 300 samples (~1 deg/s bias = 131 LSB) succeed
+    sleeps = []
+    imu = Mpu6050(
+        SequenceBus([131] * 300),
+        clock=FakeClock(),
+        sleep=sleeps.append,
+        background=False,
+    )
+    assert len(sleeps) == 301  # 0.1s wakeup + 300 * 0.01s (~3.0s)
+    assert imu._bias == pytest.approx(1.0)
+
+    # Moving during calibration (jump of 1310 LSB = 10 deg/s > 2.0 threshold) aborts
+    with pytest.raises(RuntimeError, match="robot moved"):
+        Mpu6050(
+            SequenceBus([0, 0, 1310]),
+            clock=FakeClock(),
+            sleep=lambda _: None,
+            calibration_samples=3,
+            max_calibration_spread_deg_s=2.0,
+            background=False,
+        )
+
+
 def test_yaw_reference_makes_start_heading_zero_and_can_invert():
     values = iter([350.0, 10.0])
     yaw = YawReference(lambda: next(values))

@@ -58,7 +58,8 @@ class Mpu6050:
 
     def __init__(
         self, bus, address: int = 0x68, clock=time.monotonic, sleep=time.sleep,
-        calibration_samples: int = 200, background: bool = True,
+        calibration_samples: int = 300, calibration_interval_s: float = 0.01,
+        max_calibration_spread_deg_s: float = 2.0, background: bool = True,
     ) -> None:
         self._bus, self._address, self._clock = bus, address, clock
         if bus.read_byte_data(address, self.WHO_AM_I) != 0x68:
@@ -66,11 +67,17 @@ class Mpu6050:
         bus.write_byte_data(address, self.PWR_MGMT_1, 0x00)
         bus.write_byte_data(address, self.GYRO_CONFIG, 0x00)
         sleep(0.1)
-        total = 0.0
+        samples = []
         for _ in range(calibration_samples):
-            total += self._rate()
-            sleep(0.005)
-        self._bias = total / calibration_samples
+            samples.append(self._rate())
+            sleep(calibration_interval_s)
+        spread = (max(samples) - min(samples)) if samples else 0.0
+        if spread > max_calibration_spread_deg_s:
+            raise RuntimeError(
+                f"MPU-6050 calibration aborted: robot moved (gyro spread {spread:.2f} > "
+                f"{max_calibration_spread_deg_s:.2f} deg/s)"
+            )
+        self._bias = sum(samples) / len(samples)
         self._yaw = 0.0
         self._last = clock()
         self._closed = threading.Event()
