@@ -126,6 +126,15 @@ def build_gas(cfg: dict) -> tuple:
 
             adc = glyph.GlyphAdc(gas["serial_port"])
             read = adc.read_volts
+        elif gas.get("source") == "pcf8591":
+            from .sensors.pcf8591 import Pcf8591
+
+            adc = Pcf8591(
+                _open_bus(gas["i2c_bus"]),
+                gas["adc_address"],
+                samples=int(gas.get("pcf8591_samples", 16)),
+            )
+            read = adc.read_volts
         else:
             from .sensors.ads1115 import Ads1115
 
@@ -188,7 +197,12 @@ def build_battery(cfg: dict, adc):
     if simulated(cfg, "battery"):
         volts = battery["sim_volts"]
         return Battery(None if volts is None else lambda: volts)
-    if battery["source"] != "ads1115" or not hasattr(adc, "read_volts") or cfg["gas"].get("source") == "glyph" or battery["divider_ratio"] is None:
+    if (
+        battery["source"] != "ads1115"
+        or not hasattr(adc, "read_volts")
+        or cfg["gas"].get("source") not in (None, "ads1115")
+        or battery["divider_ratio"] is None
+    ):
         return Battery(None)
     return Battery(lambda: adc.read_volts(battery["channel"]), battery["divider_ratio"])
 

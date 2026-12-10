@@ -61,10 +61,11 @@ imu:
 
 gas:
   simulate: true
-  source: ads1115          # ads1115 | glyph (Glyph S3 over USB, MQ-4 only)
+  source: ads1115          # ads1115 | glyph | pcf8591 (100 kHz I2C, 8-bit)
   serial_port: /dev/ttyACM0  # used by source: glyph
   i2c_bus: 1
-  adc_address: 0x48        # ADS1115, ADDR to GND
+  adc_address: 0x48        # ADS1115 or PCF8591, ADDR/A0..A2 to GND
+  pcf8591_samples: 16      # samples averaged per read when source: pcf8591
   hazard_confidence: 1.0   # fixed: a threshold trip is not an ML probability
   rearm_fraction: 0.8      # must fall below threshold * this to report again
   h2s_test_mode: false     # or run with --h2s-test-mode
