@@ -28,5 +28,10 @@ data class ControlsPanelState(
     val estop: EstopButtonState = EstopButtonState(),
     val landmark: LandmarkButtonState = LandmarkButtonState(),
     val drillRunning: Boolean = false,
-    val ledOn: Boolean = false
-)
+    val ledOn: Boolean = false,
+    val drillFitted: Boolean = true,
+    val drillSimulated: Boolean = false
+) {
+    val isDrillNotFittedOrSimulated: Boolean get() = !drillFitted || drillSimulated
+    val isDrillEnabled: Boolean get() = !estop.isLatched && drillFitted && !drillSimulated
+}

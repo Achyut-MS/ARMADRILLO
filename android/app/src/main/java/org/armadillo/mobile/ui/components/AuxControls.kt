@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import org.armadillo.mobile.ui.theme.DarkBorder
 import org.armadillo.mobile.ui.theme.DarkSurface
 import org.armadillo.mobile.ui.theme.StatusAmber
+import org.armadillo.mobile.ui.theme.TextMuted
 import org.armadillo.mobile.ui.theme.TextPrimary
 
 /** Runs the drill only while a finger stays on it. */
@@ -38,8 +39,10 @@ fun DrillButton(
     onPress: () -> Unit,
     onRelease: () -> Unit,
     enabled: Boolean,
+    notFitted: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val effectiveEnabled = enabled && !notFitted
     val currentOnPress by rememberUpdatedState(onPress)
     val currentOnRelease by rememberUpdatedState(onRelease)
     val shape = RoundedCornerShape(10.dp)
@@ -50,13 +53,13 @@ fun DrillButton(
             .fillMaxWidth()
             .height(44.dp)
             .clip(shape)
-            .background(if (isRunning) StatusAmber else DarkSurface)
-            .border(BorderStroke(1.5.dp, if (enabled) StatusAmber else DarkBorder), shape)
+            .background(if (isRunning && effectiveEnabled) StatusAmber else DarkSurface)
+            .border(BorderStroke(1.5.dp, if (effectiveEnabled) StatusAmber else DarkBorder), shape)
             .testTag("btn_drill")
-            .pointerInput(enabled) {
+            .pointerInput(effectiveEnabled) {
                 awaitEachGesture {
                     awaitFirstDown()
-                    if (!enabled) return@awaitEachGesture
+                    if (!effectiveEnabled) return@awaitEachGesture
                     try {
                         currentOnPress()
                         waitForUpOrCancellation()
@@ -66,10 +69,17 @@ fun DrillButton(
                 }
             }
     ) {
-        ButtonLabel(
-            if (isRunning) "DRILLING..." else "HOLD TO DRILL",
-            if (isRunning) Color.Black else TextPrimary
-        )
+        val label = when {
+            notFitted -> "DRILL NOT FITTED"
+            isRunning -> "DRILLING..."
+            else -> "HOLD TO DRILL"
+        }
+        val textColor = when {
+            !effectiveEnabled -> TextMuted
+            isRunning -> Color.Black
+            else -> TextPrimary
+        }
+        ButtonLabel(label, textColor)
     }
 }
 

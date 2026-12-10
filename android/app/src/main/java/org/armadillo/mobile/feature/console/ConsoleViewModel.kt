@@ -100,6 +100,9 @@ class ConsoleViewModel(
                 val hazardsState = HazardListState(hazards = appState.hazards)
                 val statsState = PacketStatsPanelState(stats = appState.stats)
 
+                if (robotStatus.drillFitted == false || robotStatus.drillSimulated == true) {
+                    commandDispatcher.stopDrill()
+                }
                 RenderSnapshot(mapModel, telemetryState, robotStatus, hazardsState, statsState)
             }.conflate().collect { snapshot ->
                 _uiState.update { current ->
@@ -107,6 +110,10 @@ class ConsoleViewModel(
                         map = snapshot.map,
                         telemetry = snapshot.telemetry,
                         robotStatus = snapshot.robotStatus,
+                        controls = current.controls.copy(
+                            drillFitted = snapshot.robotStatus.drillFitted ?: true,
+                            drillSimulated = snapshot.robotStatus.drillSimulated ?: false
+                        ),
                         hazards = snapshot.hazards,
                         packetStats = snapshot.packetStats
                     )
@@ -182,7 +189,9 @@ class ConsoleViewModel(
                     current.copy(
                         controls = controlsState.copy(
                             drillRunning = current.controls.drillRunning,
-                            ledOn = current.controls.ledOn
+                            ledOn = current.controls.ledOn,
+                            drillFitted = current.controls.drillFitted,
+                            drillSimulated = current.controls.drillSimulated
                         )
                     )
                 }
@@ -199,7 +208,10 @@ class ConsoleViewModel(
 
     // --- UI Interactions ---
 
-    fun onDrillPress() = commandDispatcher.startDrill()
+    fun onDrillPress() {
+        if (!_uiState.value.controls.isDrillEnabled) return
+        commandDispatcher.startDrill()
+    }
 
     fun onDrillRelease() = commandDispatcher.stopDrill()
 

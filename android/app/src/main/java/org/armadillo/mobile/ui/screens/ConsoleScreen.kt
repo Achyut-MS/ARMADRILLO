@@ -524,7 +524,8 @@ private fun LandmarkAndAuxControls(
             isRunning = uiState.controls.drillRunning,
             onPress = onDrillPress,
             onRelease = onDrillRelease,
-            enabled = !uiState.controls.estop.isLatched
+            enabled = uiState.controls.isDrillEnabled,
+            notFitted = uiState.controls.isDrillNotFittedOrSimulated
         )
         LedButton(
             isOn = uiState.controls.ledOn,

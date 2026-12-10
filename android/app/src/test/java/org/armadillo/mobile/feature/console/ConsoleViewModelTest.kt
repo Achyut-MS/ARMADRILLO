@@ -509,4 +509,36 @@ class ConsoleViewModelTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun testDrillDisabledWhenNotFittedOrSimulated() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val client = FakeTransport()
+        val repo = SessionRepository(client, scope = scope)
+        val connMachine = ConnectionStateMachine(client, repo, enableTicker = false, scope = scope)
+        val dispatcher = CommandDispatcher(client, scope = scope)
+        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope, enableStaleTicker = false)
+
+        try {
+            scope.advanceTimeBy(10)
+            client.inboundPackets.emit(
+                """{"v":1,"type":"telemetry","sequence":0,"timestamp_ms":100,"telemetry":{"drill_fitted":0,"drill_simulated":true}}"""
+            )
+            scope.advanceTimeBy(10)
+
+            assertFalse(viewModel.uiState.value.controls.drillFitted)
+            assertTrue(viewModel.uiState.value.controls.drillSimulated)
+            assertFalse(viewModel.uiState.value.controls.isDrillEnabled)
+            assertTrue(viewModel.uiState.value.controls.isDrillNotFittedOrSimulated)
+
+            val before = client.sent.size
+            viewModel.onDrillPress()
+            scope.advanceTimeBy(50)
+            assertFalse(viewModel.uiState.value.controls.drillRunning)
+            assertEquals(before, client.sent.size)
+        } finally {
+            connMachine.stop()
+            scope.cancel()
+        }
+    }
 }
