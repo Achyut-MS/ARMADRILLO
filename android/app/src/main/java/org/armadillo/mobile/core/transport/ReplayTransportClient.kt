@@ -28,7 +28,8 @@ class ReplayTransportClient(
     private var preparedPackets = mutableListOf<String>()
     private var preparedTimestamps = LongArray(0)
 
-    private val _inboundPackets = MutableSharedFlow<String>(extraBufferCapacity = 1000)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val _inboundPackets = MutableSharedFlow<String>(replay = 64, extraBufferCapacity = 1000)
     override val inboundPackets: Flow<String> = _inboundPackets.asSharedFlow()
 
     private val _linkEvents = MutableStateFlow<LinkEvent>(LinkEvent.Disconnected())
@@ -68,8 +69,10 @@ class ReplayTransportClient(
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override suspend fun connect() {
-        disconnect()
+        disconnectInternal(emitDisconnected = false)
+        _inboundPackets.resetReplayCache()
         isFinished = false
         _linkEvents.value = LinkEvent.Connecting
         _linkEvents.value = LinkEvent.Connected
@@ -77,9 +80,15 @@ class ReplayTransportClient(
     }
 
     override suspend fun disconnect() {
+        disconnectInternal(emitDisconnected = true)
+    }
+
+    private suspend fun disconnectInternal(emitDisconnected: Boolean) {
         replayJob?.cancelAndJoin()
         replayJob = null
-        _linkEvents.value = LinkEvent.Disconnected("Disconnected by user")
+        if (emitDisconnected) {
+            _linkEvents.value = LinkEvent.Disconnected("Disconnected by user")
+        }
     }
 
     override suspend fun send(commandPacket: CommandPacket): Boolean {

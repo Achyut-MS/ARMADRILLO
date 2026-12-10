@@ -7,21 +7,26 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.armadillo.mobile.core.connection.ConnectionStateMachine
 import org.armadillo.mobile.core.control.CommandDispatcher
 import org.armadillo.mobile.core.control.CommandEmitter
 import org.armadillo.mobile.core.control.LatchedUntilStop
 import org.armadillo.mobile.core.control.ManualEntryLandmarkSource
+import org.armadillo.mobile.core.control.MotionStrategy
 import org.armadillo.mobile.core.control.RepeatedKeepAlive
 import org.armadillo.mobile.core.control.TimedPulse
 import org.armadillo.mobile.core.model.CommandType
@@ -37,27 +42,50 @@ import org.armadillo.mobile.core.transport.TransportClient
 import org.armadillo.mobile.feature.console.ConsoleViewModel
 import org.armadillo.mobile.feature.console.SettingsState
 import org.armadillo.mobile.feature.console.TransportMode
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.armadillo.mobile.feature.seams.MjpegVideoSource
+import org.armadillo.mobile.feature.seams.PlaceholderVideoSource
+import org.armadillo.mobile.feature.seams.VideoSource
 import org.armadillo.mobile.service.RobotConnectionService
 import org.armadillo.mobile.ui.components.DriveDirection
 import org.armadillo.mobile.ui.screens.ConsoleScreen
 import org.armadillo.mobile.ui.theme.ArmadilloTheme
 
+private class ActiveSessionOwner(
+    val transport: TransportClient,
+    val replayClient: ReplayTransportClient?,
+    val repository: SessionRepository,
+    val stateMachine: ConnectionStateMachine,
+    val dispatcher: CommandDispatcher,
+    val videoSource: VideoSource,
+    val viewModel: ConsoleViewModel,
+    val sessionScope: CoroutineScope
+) {
+    suspend fun stop() {
+        videoSource.stop()
+        try {
+            dispatcher.stop()
+        } catch (_: Exception) {}
+        dispatcher.close()
+        stateMachine.stop()
+        repository.stop()
+        try {
+            transport.disconnect()
+        } catch (_: Exception) {}
+        sessionScope.cancel()
+    }
+}
+
 class MainActivity : ComponentActivity() {
 
     private val backgroundScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    private val ownerSwitchMutex = Mutex()
 
-    private lateinit var sessionRepository: SessionRepository
-    private lateinit var connectionStateMachine: ConnectionStateMachine
-    private lateinit var commandDispatcher: CommandDispatcher
-    private lateinit var viewModel: ConsoleViewModel
     private lateinit var viewModelState: MutableStateFlow<ConsoleViewModel>
     private lateinit var networkBinder: NetworkBinder
     private lateinit var settingsPreferences: SettingsPreferences
+    private lateinit var currentSettings: SettingsState
 
-    private var currentTransport: TransportClient? = null
-    private var replayClient: ReplayTransportClient? = null
+    private var activeOwner: ActiveSessionOwner? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,39 +111,19 @@ class MainActivity : ComponentActivity() {
 
         networkBinder = NetworkBinder(this)
         settingsPreferences = SettingsPreferences(this)
+        currentSettings = settingsPreferences.loadSettings()
 
-        val parser = PacketParser()
-        val gate = SequenceGate()
-        val initialDummyTransport = ReplayTransportClient(emptyList(), scope = backgroundScope)
-
-        sessionRepository = SessionRepository(
-            transportClient = initialDummyTransport,
-            parser = parser,
-            sequenceGate = gate,
-            scope = backgroundScope
+        val initialScope = CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job]))
+        val initialOwner = createSessionOwner(
+            transport = ReplayTransportClient(emptyList(), scope = initialScope),
+            replayClient = null,
+            videoSource = PlaceholderVideoSource(scope = initialScope),
+            settings = currentSettings,
+            selectedSessionName = "straight_line.json",
+            sessionScope = initialScope
         )
-        connectionStateMachine = ConnectionStateMachine(
-            transportClient = initialDummyTransport,
-            sessionRepository = sessionRepository,
-            scope = backgroundScope
-        )
-
-        val emitter = CommandEmitter(transportClient = initialDummyTransport)
-        commandDispatcher = CommandDispatcher(
-            transportClient = initialDummyTransport,
-            emitter = emitter,
-            motionStrategy = RepeatedKeepAlive(repeatIntervalMs = 100L),
-            landmarkSource = ManualEntryLandmarkSource(),
-            scope = backgroundScope
-        )
-
-        viewModel = ConsoleViewModel(
-            sessionRepository = sessionRepository,
-            connectionStateMachine = connectionStateMachine,
-            commandDispatcher = commandDispatcher,
-            scope = backgroundScope
-        )
-        viewModelState = MutableStateFlow(viewModel)
+        activeOwner = initialOwner
+        viewModelState = MutableStateFlow(initialOwner.viewModel)
 
         loadAndPlaySession("straight_line.json")
 
@@ -127,7 +135,7 @@ class MainActivity : ComponentActivity() {
 
                 ConsoleScreen(
                     uiState = uiState,
-                    gestureController = viewModel.mapGestureController,
+                    gestureController = activeViewModel.mapGestureController,
                     onDirectionPress = { direction ->
                         if (uiState.controls.estop.isLatched) return@ConsoleScreen
                         scope.launch(Dispatchers.Default) {
@@ -137,7 +145,8 @@ class MainActivity : ComponentActivity() {
                                 DriveDirection.LEFT -> CommandType.LEFT
                                 DriveDirection.RIGHT -> CommandType.RIGHT
                             }
-                            if (replayClient?.isPaused == false) replayClient?.pause()
+                            val replay = activeOwner?.replayClient
+                            if (replay?.isPaused == false) replay.pause()
                             activeViewModel.onDrivePress(cmd)
                         }
                     },
@@ -161,7 +170,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onEstopClick = {
                         scope.launch(Dispatchers.Default) {
-                            replayClient?.pause()
+                            activeOwner?.replayClient?.pause()
                             activeViewModel.triggerEstop()
                         }
                     },
@@ -181,7 +190,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDrillPress = {
-                        replayClient?.pause()
+                        activeOwner?.replayClient?.pause()
                         activeViewModel.onDrillPress()
                     },
                     onDrillRelease = { activeViewModel.onDrillRelease() },
@@ -193,11 +202,11 @@ class MainActivity : ComponentActivity() {
                         loadAndPlaySession(sessionName)
                     },
                     onSpeedChanged = { speed ->
-                        replayClient?.speedMultiplier = speed
+                        activeOwner?.replayClient?.speedMultiplier = speed
                         activeViewModel.updateReplayState { it.copy(speedMultiplier = speed) }
                     },
                     onPauseToggle = {
-                        val client = replayClient
+                        val client = activeOwner?.replayClient
                         if (client != null) {
                             if (client.isPaused) {
                                 client.resume()
@@ -209,11 +218,11 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onResetReplay = {
-                        replayClient?.seekToStart()
+                        activeOwner?.replayClient?.seekToStart()
                         activeViewModel.updateReplayState { it.copy(isPaused = false) }
                     },
                     onFaultToggle = { stall, drop, dup, malformed ->
-                        replayClient?.faultConfig = FaultSimulationConfig(
+                        activeOwner?.replayClient?.faultConfig = FaultSimulationConfig(
                             dropIndices = if (drop) setOf(2, 5) else emptySet(),
                             duplicateIndices = if (dup) setOf(3) else emptySet(),
                             malformedInjections = if (malformed) mapOf(4 to "{\"malformed\": true") else emptyMap(),
@@ -235,34 +244,91 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun createSessionOwner(
+        transport: TransportClient,
+        replayClient: ReplayTransportClient?,
+        videoSource: VideoSource,
+        settings: SettingsState,
+        selectedSessionName: String,
+        sessionScope: CoroutineScope
+    ): ActiveSessionOwner {
+        val repository = SessionRepository(
+            transportClient = transport,
+            parser = PacketParser(),
+            sequenceGate = SequenceGate(),
+            scope = sessionScope
+        )
+        val stateMachine = ConnectionStateMachine(
+            transportClient = transport,
+            sessionRepository = repository,
+            staleTimeoutMs = settings.staleTimeoutMs,
+            scope = sessionScope
+        )
+        val motionStrategy: MotionStrategy = when (settings.activeMotionStrategyName) {
+            "TimedPulse" -> TimedPulse(settings.repeatIntervalMs)
+            "LatchedUntilStop" -> LatchedUntilStop()
+            else -> RepeatedKeepAlive(settings.repeatIntervalMs)
+        }
+        val dispatcher = CommandDispatcher(
+            transportClient = transport,
+            emitter = CommandEmitter(transportClient = transport),
+            motionStrategy = motionStrategy,
+            landmarkSource = ManualEntryLandmarkSource(),
+            scope = sessionScope
+        )
+        val vm = ConsoleViewModel(
+            sessionRepository = repository,
+            connectionStateMachine = stateMachine,
+            commandDispatcher = dispatcher,
+            videoSource = videoSource,
+            scope = sessionScope
+        )
+        vm.updateSettings(settings)
+        vm.updateReplayState { it.copy(selectedSessionName = selectedSessionName) }
+        return ActiveSessionOwner(
+            transport = transport,
+            replayClient = replayClient,
+            repository = repository,
+            stateMachine = stateMachine,
+            dispatcher = dispatcher,
+            videoSource = videoSource,
+            viewModel = vm,
+            sessionScope = sessionScope
+        )
+    }
+
     private fun loadAndPlaySession(sessionName: String) {
         backgroundScope.launch {
-            val jsonContent = withContext(Dispatchers.IO) {
-                loadAssetString("golden_sessions/$sessionName")
+            ownerSwitchMutex.withLock {
+                val jsonContent = withContext(Dispatchers.IO) {
+                    loadAssetString("golden_sessions/$sessionName")
+                }
+                activeOwner?.stop()
+                val sessionScope = CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job]))
+                val newReplay = ReplayTransportClient.fromGoldenSessionJson(
+                    jsonArrayString = jsonContent,
+                    speedMultiplier = 1.0,
+                    loop = false,
+                    scope = sessionScope
+                )
+                val newOwner = createSessionOwner(
+                    transport = newReplay,
+                    replayClient = newReplay,
+                    videoSource = PlaceholderVideoSource(scope = sessionScope),
+                    settings = currentSettings,
+                    selectedSessionName = sessionName,
+                    sessionScope = sessionScope
+                )
+                activeOwner = newOwner
+                withContext(Dispatchers.Main) { viewModelState.value = newOwner.viewModel }
+                newReplay.connect()
             }
-            replayClient?.disconnect()
-
-            val newReplay = ReplayTransportClient.fromGoldenSessionJson(
-                jsonArrayString = jsonContent,
-                speedMultiplier = 1.0,
-                loop = false,
-                scope = backgroundScope
-            )
-            replayClient = newReplay
-            currentTransport = newReplay
-
-            sessionRepository.setTransport(newReplay)
-            connectionStateMachine.setTransport(newReplay)
-            commandDispatcher.setTransport(newReplay)
-            viewModel.updateReplayState { it.copy(selectedSessionName = sessionName) }
-
-            newReplay.connect()
         }
     }
 
     private fun applySettings(settings: SettingsState) {
+        currentSettings = settings
         settingsPreferences.saveSettings(settings)
-        viewModel.updateSettings(settings)
 
         if (settings.transportMode == TransportMode.STREAM_TCP) {
             val isLoopbackOrEmulator = settings.tcpHost in setOf("127.0.0.1", "localhost", "10.0.2.2")
@@ -274,36 +340,32 @@ class MainActivity : ComponentActivity() {
             RobotConnectionService.start(this, "Connected to ${settings.tcpHost}:${settings.tcpPort}")
 
             backgroundScope.launch {
-                replayClient?.disconnect()
-                replayClient = null
+                ownerSwitchMutex.withLock {
+                    activeOwner?.stop()
+                    val sessionScope = CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job]))
+                    val streamClient = StreamTransportClient(
+                        host = settings.tcpHost,
+                        port = settings.tcpPort,
+                        scope = sessionScope
+                    )
+                    val videoSource = MjpegVideoSource(
+                        streamUri = settings.videoUrl,
+                        scope = sessionScope
+                    )
+                    videoSource.start()
 
-                val streamClient = StreamTransportClient(
-                    host = settings.tcpHost,
-                    port = settings.tcpPort,
-                    scope = backgroundScope
-                )
-                currentTransport = streamClient
-
-                val videoSource = MjpegVideoSource(
-                    streamUri = settings.videoUrl,
-                    scope = backgroundScope
-                )
-                videoSource.start()
-
-                sessionRepository.setTransport(streamClient)
-                connectionStateMachine.setTransport(streamClient)
-                connectionStateMachine.staleTimeoutMs = settings.staleTimeoutMs
-                commandDispatcher.setTransport(streamClient)
-                commandDispatcher.motionStrategy = when (settings.activeMotionStrategyName) {
-                    "TimedPulse" -> TimedPulse(settings.repeatIntervalMs)
-                    "LatchedUntilStop" -> LatchedUntilStop()
-                    else -> RepeatedKeepAlive(settings.repeatIntervalMs)
+                    val newOwner = createSessionOwner(
+                        transport = streamClient,
+                        replayClient = null,
+                        videoSource = videoSource,
+                        settings = settings,
+                        selectedSessionName = "straight_line.json",
+                        sessionScope = sessionScope
+                    )
+                    activeOwner = newOwner
+                    withContext(Dispatchers.Main) { viewModelState.value = newOwner.viewModel }
+                    streamClient.connect()
                 }
-                viewModel.updateVideoSource(videoSource)
-                viewModel.updateSettings(settings)
-                withContext(Dispatchers.Main) { viewModelState.value = viewModel }
-
-                streamClient.connect()
             }
         } else {
             networkBinder.unbind()
@@ -325,7 +387,7 @@ class MainActivity : ComponentActivity() {
         // Fail-safe: halt crawler immediately when application is backgrounded or screen locked
         backgroundScope.launch(Dispatchers.Default) {
             try {
-                commandDispatcher.stop()
+                activeOwner?.dispatcher?.stop()
             } catch (_: Exception) {}
         }
     }
@@ -335,10 +397,11 @@ class MainActivity : ComponentActivity() {
         networkBinder.unbind()
         RobotConnectionService.stop(this)
         backgroundScope.launch {
-            try {
-                currentTransport?.disconnect()
-            } catch (_: Exception) {}
+            ownerSwitchMutex.withLock {
+                activeOwner?.stop()
+                activeOwner = null
+            }
+            backgroundScope.cancel()
         }
-        backgroundScope.cancel()
     }
 }

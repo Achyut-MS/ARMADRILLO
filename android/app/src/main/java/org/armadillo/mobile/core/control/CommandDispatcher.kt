@@ -227,6 +227,14 @@ class CommandDispatcher(
 
     suspend fun sendLandmarkReset(): CommandPacket = emitter.emit(CommandType.LANDMARK_RESET)
 
+    fun close() {
+        stopDrill()
+        estopBurstJob?.cancel()
+        estopBurstJob = null
+        linkJob?.cancel()
+        linkJob = null
+    }
+
     fun resetSequence() {
         emitter.resetSequence()
     }

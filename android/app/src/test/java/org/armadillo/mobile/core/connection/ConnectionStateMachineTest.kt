@@ -368,4 +368,49 @@ class ConnectionStateMachineTest {
             client.disconnect()
         }
     }
+
+    @Test
+    fun testReconnectSchedulingIsIdempotent() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        var connectCalls = 0
+        val fakeClient = object : org.armadillo.mobile.core.transport.TransportClient {
+            val packetsFlow = kotlinx.coroutines.flow.MutableSharedFlow<String>(replay = 64, extraBufferCapacity = 64)
+            val eventsFlow = kotlinx.coroutines.flow.MutableStateFlow<org.armadillo.mobile.core.transport.LinkEvent>(
+                org.armadillo.mobile.core.transport.LinkEvent.Disconnected("init")
+            )
+            override val inboundPackets = packetsFlow
+            override val linkEvents = eventsFlow
+            override suspend fun connect() {
+                connectCalls++
+                eventsFlow.value = org.armadillo.mobile.core.transport.LinkEvent.Connected
+            }
+            override suspend fun disconnect() {
+                eventsFlow.value = org.armadillo.mobile.core.transport.LinkEvent.Disconnected("stop")
+            }
+            override suspend fun send(commandPacket: org.armadillo.mobile.core.model.CommandPacket) = true
+        }
+        val repo = SessionRepository(fakeClient, scope = scope)
+        val stateMachine = ConnectionStateMachine(
+            transportClient = fakeClient,
+            sessionRepository = repo,
+            initialBackoffMs = 500L,
+            maxBackoffMs = 2000L,
+            autoReconnectEnabled = true,
+            enableTicker = false,
+            scope = scope
+        )
+
+        try {
+            scope.advanceTimeBy(100)
+            // Repeated Error/Disconnected events while already waiting for reconnect must NOT reset backoff timer or spawn extra connects
+            fakeClient.eventsFlow.value = org.armadillo.mobile.core.transport.LinkEvent.Error("drop 1")
+            scope.advanceTimeBy(200)
+            fakeClient.eventsFlow.value = org.armadillo.mobile.core.transport.LinkEvent.Disconnected("drop 2")
+            scope.advanceTimeBy(250) // total 550ms >= initial 500ms
+            assertEquals(1, connectCalls)
+            assertEquals(ConnectionState.CONNECTED, stateMachine.connectionState.value)
+        } finally {
+            stateMachine.stop()
+        }
+    }
 }

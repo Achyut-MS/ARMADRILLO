@@ -25,7 +25,8 @@ class StreamTransportClient(
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 ) : TransportClient {
 
-    private val _inboundPackets = MutableSharedFlow<String>(extraBufferCapacity = 1000)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val _inboundPackets = MutableSharedFlow<String>(replay = 64, extraBufferCapacity = 1000)
     override val inboundPackets: Flow<String> = _inboundPackets.asSharedFlow()
 
     private val _linkEvents = MutableStateFlow<LinkEvent>(LinkEvent.Disconnected())
@@ -42,8 +43,10 @@ class StreamTransportClient(
         encodeDefaults = true 
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override suspend fun connect() = withContext(Dispatchers.IO) {
-        disconnect()
+        disconnectInternal(emitDisconnected = false)
+        _inboundPackets.resetReplayCache()
 
         _linkEvents.value = LinkEvent.Connecting
         try {
@@ -105,11 +108,15 @@ class StreamTransportClient(
         }
     }
 
-    override suspend fun disconnect() = withContext(Dispatchers.IO) {
+    override suspend fun disconnect() = disconnectInternal(emitDisconnected = true)
+
+    private suspend fun disconnectInternal(emitDisconnected: Boolean) = withContext(Dispatchers.IO) {
         closeInternal()
         readJob?.cancelAndJoin()
         readJob = null
-        _linkEvents.value = LinkEvent.Disconnected("Disconnected by operator")
+        if (emitDisconnected) {
+            _linkEvents.value = LinkEvent.Disconnected("Disconnected by operator")
+        }
     }
 
     private fun closeInternal() {

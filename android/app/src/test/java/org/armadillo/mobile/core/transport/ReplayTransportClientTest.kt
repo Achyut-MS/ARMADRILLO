@@ -225,4 +225,33 @@ class ReplayTransportClientTest {
         assertEquals(1, client.sentCommands.size)
         assertEquals(CommandType.FORWARD, client.sentCommands[0].command)
     }
+
+    @Test
+    fun testFirstPacketNotLostWhenCollectedAfterConnectAndConnectEmitsNoDisconnect() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val packets = listOf(
+            """{"v":1,"type":"state","sequence":0,"timestamp_ms":100,"position":{"x_m":0.0,"y_m":0.0},"heading_deg":0.0,"distance_m":0.0}"""
+        )
+        val client = ReplayTransportClient(packets = packets, speedMultiplier = 0.0, scope = scope)
+        val observedEvents = mutableListOf<LinkEvent>()
+        val eventJob = scope.launch {
+            client.linkEvents.collect { observedEvents.add(it) }
+        }
+
+        scope.advanceTimeBy(1)
+        observedEvents.clear() // ignore initial StateFlow value before connect()
+
+        client.connect()
+        scope.advanceUntilIdle()
+
+        // Never emitted Disconnected during connect()
+        assertFalse(observedEvents.any { it is LinkEvent.Disconnected })
+
+        // Collector subscribes AFTER packet 0 was already emitted
+        val firstPacket = client.inboundPackets.first()
+        assertTrue(firstPacket.contains("\"sequence\":0"))
+
+        eventJob.cancel()
+        client.disconnect()
+    }
 }

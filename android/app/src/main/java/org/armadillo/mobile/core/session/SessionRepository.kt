@@ -30,6 +30,9 @@ class SessionRepository(
     private val _appState = MutableStateFlow(AppState(stats = sequenceGate.stats.copy()))
     val appState: StateFlow<AppState> = _appState.asStateFlow()
 
+    private val sessionLock = Any()
+    private var pendingSessionReset = false
+
     private var linkJob: Job? = null
     private var packetJob: Job? = null
 
@@ -41,6 +44,9 @@ class SessionRepository(
         transportClient = newClient
         linkJob?.cancel()
         packetJob?.cancel()
+        synchronized(sessionLock) {
+            pendingSessionReset = true
+        }
 
         if (newClient is ReplayTransportClient) {
             newClient.onLoopRestart = {
@@ -50,10 +56,29 @@ class SessionRepository(
 
         linkJob = scope.launch {
             newClient.linkEvents.collect { event ->
-                if (event is LinkEvent.Connected) {
-                    startNewSession()
-                } else {
-                    _appState.update { it.copy(linkEvent = event) }
+                when (event) {
+                    is LinkEvent.Connecting -> {
+                        synchronized(sessionLock) {
+                            startNewSessionLocked()
+                            pendingSessionReset = false
+                        }
+                        _appState.update { it.copy(linkEvent = event) }
+                    }
+                    is LinkEvent.Connected -> {
+                        synchronized(sessionLock) {
+                            if (pendingSessionReset) {
+                                startNewSessionLocked()
+                                pendingSessionReset = false
+                            }
+                        }
+                        _appState.update { it.copy(linkEvent = event) }
+                    }
+                    else -> {
+                        synchronized(sessionLock) {
+                            pendingSessionReset = true
+                        }
+                        _appState.update { it.copy(linkEvent = event) }
+                    }
                 }
             }
         }
@@ -65,10 +90,15 @@ class SessionRepository(
         }
     }
 
-    private fun processInboundRawPacket(raw: String) {
+    private fun processInboundRawPacket(raw: String) = synchronized(sessionLock) {
         if (raw == "__SESSION_RESET__") {
-            startNewSession()
+            startNewSessionLocked()
+            pendingSessionReset = false
             return
+        }
+        if (pendingSessionReset) {
+            startNewSessionLocked()
+            pendingSessionReset = false
         }
 
         when (val result = parser.parse(raw)) {
@@ -130,6 +160,13 @@ class SessionRepository(
         }
     }
 
+    fun stop() {
+        linkJob?.cancel()
+        linkJob = null
+        packetJob?.cancel()
+        packetJob = null
+    }
+
     suspend fun connect() = kotlinx.coroutines.withContext(Dispatchers.IO) {
         transportClient.connect()
     }
@@ -143,7 +180,12 @@ class SessionRepository(
         transportClient.send(commandPacket)
     }
 
-    fun startNewSession() {
+    fun startNewSession() = synchronized(sessionLock) {
+        startNewSessionLocked()
+        pendingSessionReset = false
+    }
+
+    private fun startNewSessionLocked() {
         sequenceGate.startNewSession()
         _appState.value = AppState(
             linkEvent = _appState.value.linkEvent,

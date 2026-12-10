@@ -221,7 +221,13 @@ class ConnectionStateMachine(
     }
 
     private fun scheduleReconnect() {
-        reconnectJob?.cancel()
+        val current = _connectionState.value
+        if (current == ConnectionState.CONNECTED || current == ConnectionState.CONNECTING) {
+            return
+        }
+        if (reconnectJob?.isActive == true) {
+            return
+        }
         reconnectJob = scope.launch {
             val backoff = currentBackoffMs
             currentBackoffMs = min(currentBackoffMs * 2, maxBackoffMs)
