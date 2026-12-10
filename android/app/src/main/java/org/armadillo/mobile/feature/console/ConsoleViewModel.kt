@@ -27,7 +27,10 @@ class ConsoleViewModel(
     val mapGestureController: MapGestureController = MapGestureController(),
     val videoSource: VideoSource = PlaceholderVideoSource(),
     val debrisAssist: DebrisAssist = PlaceholderDebrisAssist(),
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val staleTickerIntervalMs: Long = 250L,
+    private val enableStaleTicker: Boolean = true
 ) {
     private val _uiState = MutableStateFlow(ConsoleUiState(videoSource = videoSource, debrisAssist = debrisAssist))
     val uiState: StateFlow<ConsoleUiState> = _uiState.asStateFlow()
@@ -36,12 +39,26 @@ class ConsoleViewModel(
     private var lastLandmarkIgnoredCount = 0L
 
     init {
-        // 1. Observe AppState from SessionRepository and Viewport changes from MapGestureController
+        val staleTickFlow: Flow<Long> = if (enableStaleTicker) {
+            flow {
+                emit(clock())
+                while (currentCoroutineContext().isActive) {
+                    delay(staleTickerIntervalMs)
+                    emit(clock())
+                }
+            }
+        } else {
+            flowOf(clock())
+        }
+
+        // 1. Observe AppState, Viewport, ConnectionState, and 250ms staleness ticker
         scope.launch {
             combine(
                 sessionRepository.appState,
-                mapGestureController.viewportFlow
-            ) { appState, viewport ->
+                mapGestureController.viewportFlow,
+                connectionStateMachine.connectionState,
+                staleTickFlow
+            ) { appState, viewport, connState, _ ->
                 // Clear explicit-id pending landmarks once applied event arrives from robot
                 appState.landmarks.forEach { commandDispatcher.onLandmarkApplied(it.id) }
 
@@ -53,14 +70,13 @@ class ConsoleViewModel(
                         ?: "Landmark press ignored by robot"
                     val alert = SystemAlert.LandmarkIgnored(
                         reason = reason,
-                        timestampMs = System.currentTimeMillis()
+                        timestampMs = clock()
                     )
                     _operatorAlerts.update { current -> (listOf(alert) + current).take(5) }
                 }
 
                 val latestState = appState.latestState
 
-                val connState = connectionStateMachine.connectionState.value
                 val isStale = connState == ConnectionState.STALE
                 val ageSec = connectionStateMachine.ageOfLastFixMs / 1000.0
                 val staleTimeoutSec = connectionStateMachine.staleTimeoutMs / 1000.0

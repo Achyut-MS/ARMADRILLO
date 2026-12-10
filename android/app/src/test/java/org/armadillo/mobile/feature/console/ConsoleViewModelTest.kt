@@ -266,7 +266,7 @@ class ConsoleViewModelTest {
             landmarkSource = PreSurveyedLandmarkSource(listOf("LM-01")),
             scope = scope
         )
-        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope)
+        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope, enableStaleTicker = false)
 
         try {
             scope.advanceUntilIdle()
@@ -295,7 +295,7 @@ class ConsoleViewModelTest {
         val repo = SessionRepository(client, scope = scope)
         val connMachine = ConnectionStateMachine(client, repo, enableTicker = false, scope = scope)
         val dispatcher = CommandDispatcher(client, scope = scope)
-        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope)
+        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope, enableStaleTicker = false)
 
         try {
             scope.advanceUntilIdle()
@@ -318,7 +318,7 @@ class ConsoleViewModelTest {
         val repo = SessionRepository(client, scope = scope)
         val connMachine = ConnectionStateMachine(client, repo, enableTicker = false, scope = scope)
         val dispatcher = CommandDispatcher(client, scope = scope)
-        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope)
+        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope, enableStaleTicker = false)
 
         try {
             viewModel.resetLandmarks()
@@ -346,6 +346,55 @@ class ConsoleViewModelTest {
 
             viewModel.resetEstop()
             scope.advanceTimeBy(10)
+        } finally {
+            connMachine.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun testMapMarkerDegradesOnStaleTickerAndConnectionChangeWithFakeClock() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        var fakeTimeMs = 10_000L
+        val clock = { fakeTimeMs }
+        val client = FakeTransport()
+        val repo = SessionRepository(client, scope = scope)
+        val connMachine = ConnectionStateMachine(
+            client,
+            repo,
+            staleTimeoutMs = 1500L,
+            enableTicker = true,
+            clock = clock,
+            scope = scope
+        )
+        val dispatcher = CommandDispatcher(client, scope = scope)
+        val viewModel = ConsoleViewModel(
+            sessionRepository = repo,
+            connectionStateMachine = connMachine,
+            commandDispatcher = dispatcher,
+            scope = scope,
+            clock = clock,
+            staleTickerIntervalMs = 250L
+        )
+
+        try {
+            scope.advanceTimeBy(50)
+            client.inboundPackets.emit("""{"v":1,"type":"state","sequence":0,"timestamp_ms":10000,"position":{"x_m":1.0,"y_m":0.0},"heading_deg":0.0,"distance_m":1.0}""")
+            scope.advanceTimeBy(50)
+
+            val freshMarker = viewModel.uiState.value.map.robotMarker
+            assertNotNull(freshMarker)
+            assertFalse(freshMarker!!.isStale)
+
+            // Advance fake clock past stale timeout without sending any new packets,
+            // then advance coroutine virtual time by one 250ms ticker step.
+            fakeTimeMs += 2000L
+            scope.advanceTimeBy(260)
+
+            val staleMarker = viewModel.uiState.value.map.robotMarker
+            assertNotNull(staleMarker)
+            assertTrue(staleMarker!!.isStale)
+            assertTrue(staleMarker.staleLabel?.contains("POSITION STALE") == true)
         } finally {
             connMachine.stop()
             scope.cancel()
