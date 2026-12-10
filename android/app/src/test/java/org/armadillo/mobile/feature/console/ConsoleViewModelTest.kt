@@ -400,4 +400,63 @@ class ConsoleViewModelTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun testSimulatedManualMotionAndLocalLandmarkGatedToReplayToggleOnly() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val packet = """{"v":1,"type":"state","sequence":0,"timestamp_ms":100,"position":{"x_m":0.0,"y_m":0.0},"heading_deg":0.0,"distance_m":0.0}"""
+        val replayClient = ReplayTransportClient(
+            packets = listOf(packet),
+            scope = scope
+        )
+        val repo = SessionRepository(replayClient, scope = scope)
+        val connMachine = ConnectionStateMachine(replayClient, repo, enableTicker = false, scope = scope)
+        val dispatcher = CommandDispatcher(
+            replayClient,
+            landmarkSource = PreSurveyedLandmarkSource(listOf("LM-01")),
+            scope = scope
+        )
+        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope, enableStaleTicker = false)
+
+        try {
+            repo.connect()
+            scope.advanceUntilIdle()
+            assertEquals(1, repo.appState.value.pathPoints.size)
+            assertFalse(viewModel.uiState.value.replayMode.simulatedManualMotionEnabled)
+
+            // Off by default: drive & explicit landmark do not fabricate local state
+            viewModel.onDrivePress(CommandType.FORWARD)
+            scope.advanceTimeBy(10)
+            viewModel.onDriveRelease(CommandType.FORWARD)
+            viewModel.sendLandmark("LM-01")
+            scope.advanceUntilIdle()
+            assertEquals(1, repo.appState.value.pathPoints.size)
+            assertTrue(repo.appState.value.landmarks.isEmpty())
+
+            // Turn on explicit opt-in toggle on ReplayTransportClient
+            viewModel.setSimulatedManualMotionEnabled(true)
+            viewModel.onDrivePress(CommandType.FORWARD)
+            scope.advanceTimeBy(10)
+            viewModel.onDriveRelease(CommandType.FORWARD)
+            viewModel.sendLandmark("LM-01")
+            scope.advanceUntilIdle()
+            assertEquals(2, repo.appState.value.pathPoints.size)
+            assertEquals(1, repo.appState.value.landmarks.size)
+
+            // Never allowed on StreamTransportClient even if toggle is enabled
+            val streamClient = org.armadillo.mobile.core.transport.StreamTransportClient("127.0.0.1", 8080, scope = scope)
+            repo.setTransport(streamClient)
+            viewModel.onDrivePress(CommandType.FORWARD)
+            scope.advanceTimeBy(10)
+            viewModel.onDriveRelease(CommandType.FORWARD)
+            viewModel.sendLandmark("LM-01")
+            scope.advanceUntilIdle()
+            assertEquals(2, repo.appState.value.pathPoints.size)
+            assertEquals(1, repo.appState.value.landmarks.size)
+        } finally {
+            connMachine.stop()
+            replayClient.disconnect()
+            scope.cancel()
+        }
+    }
 }

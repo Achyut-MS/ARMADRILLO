@@ -218,7 +218,8 @@ class ConsoleViewModel(
         if (commandDispatcher.motionState.value is MotionState.EstopLatched) return@withContext
         commandDispatcher.onDrivePress(command)
         if (command != CommandType.STOP && command != CommandType.ESTOP &&
-            sessionRepository.transportClient is org.armadillo.mobile.core.transport.ReplayTransportClient
+            sessionRepository.transportClient is org.armadillo.mobile.core.transport.ReplayTransportClient &&
+            _uiState.value.replayMode.simulatedManualMotionEnabled
         ) {
             sessionRepository.applyManualMotion(command)
         }
@@ -249,7 +250,9 @@ class ConsoleViewModel(
         }
         val latest = sessionRepository.appState.value.latestState ?: return@withContext
         commandDispatcher.sendLandmarkSet(landmarkId) ?: return@withContext
-        if (sessionRepository.transportClient is org.armadillo.mobile.core.transport.ReplayTransportClient) {
+        if (sessionRepository.transportClient is org.armadillo.mobile.core.transport.ReplayTransportClient &&
+            _uiState.value.replayMode.simulatedManualMotionEnabled
+        ) {
             sessionRepository.addLocalLandmark(
                 LandmarkAppliedEvent(
                     name = "Operator landmark",
@@ -268,6 +271,10 @@ class ConsoleViewModel(
 
     fun updateReplayState(transform: (ReplayModeState) -> ReplayModeState) {
         _uiState.update { current -> current.copy(replayMode = transform(current.replayMode)) }
+    }
+
+    fun setSimulatedManualMotionEnabled(enabled: Boolean) {
+        updateReplayState { it.copy(simulatedManualMotionEnabled = enabled) }
     }
 
     fun centerOnHazard(hazard: HazardData) {

@@ -58,7 +58,8 @@ data class ReplayModeState(
     val duplicatePackets: Boolean = false,
     val injectMalformed: Boolean = false,
     val simulateLinkDrop: Boolean = false,
-    val simulateStall: Boolean = false
+    val simulateStall: Boolean = false,
+    val simulatedManualMotionEnabled: Boolean = false
 )
 
 data class SettingsState(

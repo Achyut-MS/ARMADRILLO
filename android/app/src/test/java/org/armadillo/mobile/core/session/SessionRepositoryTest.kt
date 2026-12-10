@@ -242,4 +242,33 @@ class SessionRepositoryTest {
             )
         }
     }
+
+    @Test
+    fun testStreamTransportCannotFabricateLocalMotionOrLandmarks() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val streamClient = org.armadillo.mobile.core.transport.StreamTransportClient(
+            host = "127.0.0.1",
+            port = 8080,
+            scope = scope
+        )
+        val repository = SessionRepository(streamClient, scope = scope)
+
+        // Seed one state packet through a replay packet or simulate inbound state by temporarily observing replay
+        // Easier: emit directly? _inboundPackets is private on StreamTransportClient, so test no-op directly on empty & confirm with addLocalLandmark
+        repository.addLocalLandmark(
+            org.armadillo.mobile.core.model.LandmarkAppliedEvent(
+                name = "Fake",
+                id = "LM-FAKE",
+                x_m = 1.0,
+                y_m = 2.0,
+                correction_m = 0.0
+            )
+        )
+        repository.applyManualMotion(CommandType.FORWARD, 0.5)
+        scope.advanceUntilIdle()
+
+        assertTrue(repository.appState.value.landmarks.isEmpty())
+        assertTrue(repository.appState.value.pathPoints.isEmpty())
+        assertNull(repository.appState.value.latestState)
+    }
 }

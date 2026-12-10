@@ -223,6 +223,9 @@ class MainActivity : ComponentActivity() {
                             it.copy(simulateStall = stall, dropPackets = drop, duplicatePackets = dup, injectMalformed = malformed)
                         }
                     },
+                    onSimulatedManualMotionToggle = { enabled ->
+                        activeViewModel.setSimulatedManualMotionEnabled(enabled)
+                    },
                     onSaveSettings = { newSettings ->
                         applySettings(newSettings)
                     },

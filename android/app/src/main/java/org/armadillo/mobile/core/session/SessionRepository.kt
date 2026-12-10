@@ -151,13 +151,15 @@ class SessionRepository(
         )
     }
 
-    /** Adds an operator landmark immediately when the transport does not echo an event. */
+    /** Adds an operator landmark locally; hard-gated to ReplayTransportClient only. */
     fun addLocalLandmark(event: LandmarkAppliedEvent) {
+        if (transportClient !is org.armadillo.mobile.core.transport.ReplayTransportClient) return
         _appState.update { current -> current.copy(landmarks = current.landmarks + event) }
     }
 
-    /** Applies one deterministic manual-control step for replay/demo operation. */
+    /** Applies one deterministic manual-control step; hard-gated to ReplayTransportClient only. */
     fun applyManualMotion(command: CommandType, stepMeters: Double = 0.1) {
+        if (transportClient !is org.armadillo.mobile.core.transport.ReplayTransportClient) return
         val current = _appState.value.latestState ?: return
         val delta = when (command) {
             CommandType.FORWARD -> PositionM(stepMeters, 0.0)

@@ -60,6 +60,7 @@ fun ReplayScreen(
     onPauseToggle: () -> Unit,
     onResetReplay: () -> Unit,
     onFaultToggle: (stall: Boolean, drop: Boolean, dup: Boolean, malformed: Boolean) -> Unit,
+    onSimulatedManualMotionToggle: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -278,6 +279,13 @@ fun ReplayScreen(
                         onFaultToggle(replayState.simulateStall, replayState.dropPackets, replayState.duplicatePackets, it)
                     },
                     tag = "switch_fault_malformed"
+                )
+
+                FaultRow(
+                    label = "SIMULATED MANUAL MOTION",
+                    checked = replayState.simulatedManualMotionEnabled,
+                    onCheckedChange = onSimulatedManualMotionToggle,
+                    tag = "switch_simulated_manual_motion"
                 )
             }
         }

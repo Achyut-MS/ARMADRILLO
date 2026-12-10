@@ -74,6 +74,7 @@ fun ConsoleScreen(
     onPauseToggle: () -> Unit,
     onResetReplay: () -> Unit,
     onFaultToggle: (stall: Boolean, drop: Boolean, dup: Boolean, malformed: Boolean) -> Unit,
+    onSimulatedManualMotionToggle: (Boolean) -> Unit = {},
     onSaveSettings: (SettingsState) -> Unit,
     onDrillPress: () -> Unit = {},
     onDrillRelease: () -> Unit = {},
@@ -167,7 +168,8 @@ fun ConsoleScreen(
                         onSpeedChanged = onSpeedChanged,
                         onPauseToggle = onPauseToggle,
                         onResetReplay = onResetReplay,
-                        onFaultToggle = onFaultToggle
+                        onFaultToggle = onFaultToggle,
+                        onSimulatedManualMotionToggle = onSimulatedManualMotionToggle
                     )
                 }
                 2 -> {
