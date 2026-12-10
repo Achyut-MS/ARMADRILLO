@@ -235,6 +235,12 @@ class MainActivity : ComponentActivity() {
                     onSimulatedManualMotionToggle = { enabled ->
                         activeViewModel.setSimulatedManualMotionEnabled(enabled)
                     },
+                    onHazardClick = { hazard ->
+                        activeViewModel.centerOnHazard(hazard)
+                    },
+                    onResetMapView = {
+                        activeViewModel.resetMapView()
+                    },
                     onSaveSettings = { newSettings ->
                         applySettings(newSettings)
                     },

@@ -164,10 +164,13 @@ class ConnectionStateMachine(
     }
 
     private fun handleHazardsUpdate(hazards: List<org.armadillo.mobile.core.model.HazardData>) {
+        if (hazards.size < lastSeenHazardCount) {
+            lastSeenHazardCount = hazards.size
+        }
         if (hazards.size > lastSeenHazardCount) {
             for (i in lastSeenHazardCount until hazards.size) {
                 val hz = hazards[i]
-                addAlert(
+                addHazardAlert(
                     SystemAlert.HazardReceived(
                         hazardClass = hz.hazardClass,
                         confidence = hz.confidence,
@@ -244,6 +247,37 @@ class ConnectionStateMachine(
         }
     }
 
+    private fun hazardKey(alert: SystemAlert.HazardReceived): String =
+        "${alert.hazardClass.lowercase()}:${kotlin.math.round(alert.x_m * 100.0).toLong()}:${kotlin.math.round(alert.y_m * 100.0).toLong()}"
+
+    private fun addHazardAlert(alert: SystemAlert.HazardReceived) {
+        val key = hazardKey(alert)
+        _alerts.update { current ->
+            val deduped = current.filterNot { existing ->
+                existing is SystemAlert.HazardReceived && hazardKey(existing) == key
+            }
+            val updated = deduped + alert
+            val hazardAlerts = updated.filterIsInstance<SystemAlert.HazardReceived>()
+            if (hazardAlerts.size <= MAX_HAZARD_ALERTS) {
+                updated
+            } else {
+                var toDrop = hazardAlerts.size - MAX_HAZARD_ALERTS
+                updated.filter { item ->
+                    if (item is SystemAlert.HazardReceived && toDrop > 0) {
+                        toDrop--
+                        false
+                    } else {
+                        true
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val MAX_HAZARD_ALERTS = 20
+    }
+
     private inline fun <reified T : SystemAlert> removeAlertsOfType() {
         _alerts.update { current ->
             current.filterNot { it is T }
@@ -270,6 +304,7 @@ class ConnectionStateMachine(
     fun onSessionReset(reason: String = "Operator started new session") {
         lastObservedSequence = null
         lastStatePacketReceivedTimeMs = null
+        lastSeenHazardCount = 0
         sessionRepository.startNewSession()
         addAlert(SystemAlert.SequenceReset(reason = reason, timestampMs = clock()))
     }

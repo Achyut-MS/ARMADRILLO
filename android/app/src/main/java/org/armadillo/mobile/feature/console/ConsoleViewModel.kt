@@ -300,12 +300,7 @@ class ConsoleViewModel(
     }
 
     fun centerOnHazard(hazard: HazardData) {
-        val newViewport = mapGestureController.viewport.copy(
-            centerWorldXm = hazard.x_m,
-            centerWorldYm = hazard.y_m,
-            isFollowingRobot = false
-        )
-        mapGestureController.onPan(0f, 0f) // updates internal viewport
+        mapGestureController.centerOn(hazard.x_m, hazard.y_m)
         _uiState.update { current ->
             current.copy(
                 hazards = current.hazards.copy(selectedHazard = hazard)

@@ -33,6 +33,15 @@ class MapGestureController(
         return viewport
     }
 
+    fun centerOn(worldXm: Double, worldYm: Double): ViewportState {
+        viewport = viewport.copy(
+            centerWorldXm = worldXm,
+            centerWorldYm = worldYm,
+            isFollowingRobot = false
+        )
+        return viewport
+    }
+
     fun toggleFollow(): ViewportState {
         viewport = viewport.copy(isFollowingRobot = !viewport.isFollowingRobot)
         return viewport

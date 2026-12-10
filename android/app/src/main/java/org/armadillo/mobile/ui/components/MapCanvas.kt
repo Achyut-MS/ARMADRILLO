@@ -67,6 +67,7 @@ import org.armadillo.mobile.ui.theme.TextSecondary
 fun MapCanvas(
     renderModel: MapRenderModel,
     gestureController: MapGestureController,
+    onResetView: () -> Unit = { gestureController.onResetView(emptyList()) },
     modifier: Modifier = Modifier
 ) {
     val textMeasurer = rememberTextMeasurer()
@@ -78,7 +79,7 @@ fun MapCanvas(
             .pointerInput(Unit) {
                 detectTapGestures(
                     onDoubleTap = {
-                        gestureController.onResetView(emptyList())
+                        onResetView()
                     }
                 )
             }
@@ -346,7 +347,7 @@ fun MapCanvas(
                     )
                 }
                 IconButton(
-                    onClick = { gestureController.onResetView(emptyList()) },
+                    onClick = { onResetView() },
                     colors = IconButtonDefaults.iconButtonColors(
                         contentColor = TextSecondary
                     ),

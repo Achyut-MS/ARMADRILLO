@@ -541,4 +541,46 @@ class ConsoleViewModelTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun testHazardTapCentersViewportResetFitsRealPathAndDefaultSessionMatches() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val client = FakeTransport()
+        val repo = SessionRepository(client, scope = scope)
+        val connMachine = ConnectionStateMachine(client, repo, enableTicker = false, scope = scope)
+        val dispatcher = CommandDispatcher(client, scope = scope)
+        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope, enableStaleTicker = false)
+
+        try {
+            assertEquals("straight_line.json", viewModel.uiState.value.replayMode.selectedSessionName)
+            viewModel.mapGestureController.updateCanvasSize(800f, 600f)
+
+            scope.advanceTimeBy(10)
+            client.inboundPackets.emit(
+                """{"v":1,"type":"state","sequence":0,"timestamp_ms":100,"position":{"x_m":0.0,"y_m":0.0},"heading_deg":0.0,"distance_m":0.0}"""
+            )
+            client.inboundPackets.emit(
+                """{"v":1,"type":"state","sequence":1,"timestamp_ms":200,"position":{"x_m":4.0,"y_m":2.0},"heading_deg":0.0,"distance_m":4.5}"""
+            )
+            client.inboundPackets.emit(
+                """{"v":1,"type":"hazard","sequence":2,"timestamp_ms":300,"hazard":{"class":"methane","confidence":1.0,"x_m":3.5,"y_m":1.5}}"""
+            )
+            scope.advanceTimeBy(20)
+
+            val hazard = viewModel.uiState.value.hazards.hazards.first()
+            viewModel.centerOnHazard(hazard)
+            assertEquals(3.5, viewModel.mapGestureController.viewport.centerWorldXm, 1e-6)
+            assertEquals(1.5, viewModel.mapGestureController.viewport.centerWorldYm, 1e-6)
+            assertFalse(viewModel.mapGestureController.viewport.isFollowingRobot)
+            assertEquals(hazard, viewModel.uiState.value.hazards.selectedHazard)
+
+            // Reset view fits the real path (midpoint of [0,4] x [0,2] = (2.0, 1.0))
+            viewModel.resetMapView()
+            assertEquals(2.0, viewModel.mapGestureController.viewport.centerWorldXm, 1e-6)
+            assertEquals(1.0, viewModel.mapGestureController.viewport.centerWorldYm, 1e-6)
+        } finally {
+            connMachine.stop()
+            scope.cancel()
+        }
+    }
 }

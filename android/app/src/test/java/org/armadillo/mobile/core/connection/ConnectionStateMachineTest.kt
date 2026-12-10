@@ -413,4 +413,45 @@ class ConnectionStateMachineTest {
             stateMachine.stop()
         }
     }
+
+    @Test
+    fun testHazardAlertsAreDedupedAndCapped() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val packets = mutableListOf<String>()
+        // 3 duplicate hazards at (1.0, 0.0) followed by 25 distinct hazards
+        for (seq in 0 until 3) {
+            packets.add(
+                """{"v":1,"type":"hazard","sequence":$seq,"timestamp_ms":${100 + seq},"hazard":{"class":"methane","confidence":1.0,"x_m":1.0,"y_m":0.0}}"""
+            )
+        }
+        for (i in 0 until 25) {
+            val seq = 3 + i
+            packets.add(
+                """{"v":1,"type":"hazard","sequence":$seq,"timestamp_ms":${200 + i},"hazard":{"class":"methane","confidence":1.0,"x_m":${10.0 + i},"y_m":0.0}}"""
+            )
+        }
+        val client = ReplayTransportClient(packets = packets, speedMultiplier = 0.0, scope = scope)
+        val repo = SessionRepository(client, scope = scope)
+        val stateMachine = ConnectionStateMachine(
+            transportClient = client,
+            sessionRepository = repo,
+            enableTicker = false,
+            autoReconnectEnabled = false,
+            scope = scope
+        )
+
+        try {
+            client.connect()
+            scope.advanceTimeBy(50)
+
+            val hazardAlerts = stateMachine.alerts.value.filterIsInstance<SystemAlert.HazardReceived>()
+            assertEquals(ConnectionStateMachine.MAX_HAZARD_ALERTS, hazardAlerts.size)
+            assertEquals(hazardAlerts.map { "${it.hazardClass}:${it.x_m}:${it.y_m}" }.toSet().size, hazardAlerts.size)
+            // Original duplicate at x=1.0 should have been evicted by newer 20 hazards
+            assertTrue(hazardAlerts.none { it.x_m == 1.0 })
+        } finally {
+            stateMachine.stop()
+            client.disconnect()
+        }
+    }
 }

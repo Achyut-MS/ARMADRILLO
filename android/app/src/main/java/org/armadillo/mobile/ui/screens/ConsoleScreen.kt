@@ -81,6 +81,8 @@ fun ConsoleScreen(
     onDrillPress: () -> Unit = {},
     onDrillRelease: () -> Unit = {},
     onLedToggle: () -> Unit = {},
+    onHazardClick: (org.armadillo.mobile.core.model.HazardData) -> Unit = {},
+    onResetMapView: () -> Unit = { gestureController.onResetView(emptyList()) },
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -144,7 +146,9 @@ fun ConsoleScreen(
                             onLandmarkResetClick = onLandmarkResetClick,
                             onDrillPress = onDrillPress,
                             onDrillRelease = onDrillRelease,
-                            onLedToggle = onLedToggle
+                            onLedToggle = onLedToggle,
+                            onHazardClick = onHazardClick,
+                            onResetMapView = onResetMapView
                         )
                     } else {
                         PortraitConsoleLayout(
@@ -159,7 +163,9 @@ fun ConsoleScreen(
                             onLandmarkResetClick = onLandmarkResetClick,
                             onDrillPress = onDrillPress,
                             onDrillRelease = onDrillRelease,
-                            onLedToggle = onLedToggle
+                            onLedToggle = onLedToggle,
+                            onHazardClick = onHazardClick,
+                            onResetMapView = onResetMapView
                         )
                     }
                 }
@@ -201,7 +207,9 @@ private fun PortraitConsoleLayout(
     onLandmarkResetClick: () -> Unit,
     onDrillPress: () -> Unit,
     onDrillRelease: () -> Unit,
-    onLedToggle: () -> Unit
+    onLedToggle: () -> Unit,
+    onHazardClick: (org.armadillo.mobile.core.model.HazardData) -> Unit,
+    onResetMapView: () -> Unit
 ) {
     val scrollState = rememberScrollState()
     val configuration = LocalConfiguration.current
@@ -223,6 +231,7 @@ private fun PortraitConsoleLayout(
             MapCanvas(
                 renderModel = uiState.mapRenderModel,
                 gestureController = gestureController,
+                onResetView = onResetMapView,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -275,7 +284,7 @@ private fun PortraitConsoleLayout(
             // Hazard List
             HazardListPanel(
                 hazards = uiState.hazards,
-                onHazardClick = {}
+                onHazardClick = onHazardClick
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -353,7 +362,9 @@ private fun LandscapeConsoleLayout(
     onLandmarkResetClick: () -> Unit,
     onDrillPress: () -> Unit,
     onDrillRelease: () -> Unit,
-    onLedToggle: () -> Unit
+    onLedToggle: () -> Unit,
+    onHazardClick: (org.armadillo.mobile.core.model.HazardData) -> Unit,
+    onResetMapView: () -> Unit
 ) {
     val scrollState = rememberScrollState()
 
@@ -390,6 +401,7 @@ private fun LandscapeConsoleLayout(
             MapCanvas(
                 renderModel = uiState.mapRenderModel,
                 gestureController = gestureController,
+                onResetView = onResetMapView,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -457,7 +469,7 @@ private fun LandscapeConsoleLayout(
 
             HazardListPanel(
                 hazards = uiState.hazards,
-                onHazardClick = {}
+                onHazardClick = onHazardClick
             )
 
             Spacer(modifier = Modifier.height(8.dp))
