@@ -2,8 +2,11 @@
 
 import asyncio
 import os
-import pty
-import tty
+
+import pytest
+
+pty = pytest.importorskip("pty")
+tty = pytest.importorskip("tty")
 
 from robot.bridge import Bridge
 
