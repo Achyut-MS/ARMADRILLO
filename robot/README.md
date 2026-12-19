@@ -1,4 +1,9 @@
-# ARMADRILLO robot software (Raspberry Pi 5)
+# ARMADRILLO robot software (Raspberry Pi 5, now a simulator)
+
+> **Current build: Raspberry Pi 4 + ESP32-WROOM-32.** The ESP32 runs
+> [`firmware/`](firmware/README.md); the Pi runs only `bridge.py` and `camera/`.
+> The rest of this Python stack is the laptop simulator, and the Pi 5 sections
+> below describe an old build.
 
 TCP gateway (port 8080), dead reckoning through Person 1's engine in
 `Mapping/`, motors, sensors, and an MJPEG camera stream (port 8081). Python

@@ -46,6 +46,10 @@ class PiCameraSource:
         try:
             self._camera.configure(self._camera.create_video_configuration(main={"size": (width, height)}))
             self._camera.start()
+            if "AfMode" in self._camera.camera_controls:  # Camera Module 3 has autofocus
+                from libcamera import controls
+
+                self._camera.set_controls({"AfMode": controls.AfModeEnum.Continuous})
         except Exception:
             self._camera.close()
             raise
