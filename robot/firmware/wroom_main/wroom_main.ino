@@ -203,6 +203,19 @@ static void publishTelemetry(uint32_t now) {
   t["led_on"] = ctl->headlamp;
   t["drill_on"] = drill->running();
   if (drill->simulated()) t["drill_simulated"] = true;
+  t["imu_ok"] = imu.fresh();
+  if (imu.fresh()) {
+    t["imu_ax_g"] = round_to(imu.accelX(), 1e3);
+    t["imu_ay_g"] = round_to(imu.accelY(), 1e3);
+    t["imu_az_g"] = round_to(imu.accelZ(), 1e3);
+    t["imu_gx_dps"] = round_to(imu.gyroX(), 1e2);
+    t["imu_gy_dps"] = round_to(imu.gyroY(), 1e2);
+    t["imu_gz_dps"] = round_to(imu.gyroZ(), 1e2);
+    t["imu_pitch_deg"] = round_to(imu.pitchDeg(), 1e1);
+    t["imu_roll_deg"] = round_to(imu.rollDeg(), 1e1);
+    t["imu_yaw_deg"] = round_to(imu.yawDeg(), 1e1);
+    t["imu_temp_c"] = round_to(imu.tempC(), 1e1);
+  }
   char buf[PACKET_CAP];
   send(buf, finish(doc, buf, sizeof buf));
 

@@ -96,6 +96,11 @@ class ConsoleViewModel(
                     distanceM = latestState?.distance_m ?: 0.0,
                     isStale = isStale
                 )
+                val mpuTelemetryState = MpuTelemetryState.fromTelemetry(
+                    rawMap = appState.telemetry,
+                    stateHeadingDeg = latestState?.heading_deg,
+                    isStale = isStale
+                )
 
                 val hazardsState = HazardListState(hazards = appState.hazards)
                 val statsState = PacketStatsPanelState(stats = appState.stats)
@@ -103,12 +108,13 @@ class ConsoleViewModel(
                 if (robotStatus.drillFitted == false || robotStatus.drillSimulated == true) {
                     commandDispatcher.stopDrill()
                 }
-                RenderSnapshot(mapModel, telemetryState, robotStatus, hazardsState, statsState)
+                RenderSnapshot(mapModel, telemetryState, mpuTelemetryState, robotStatus, hazardsState, statsState)
             }.conflate().collect { snapshot ->
                 _uiState.update { current ->
                     current.copy(
                         map = snapshot.map,
                         telemetry = snapshot.telemetry,
+                        mpuTelemetry = snapshot.mpuTelemetry,
                         robotStatus = snapshot.robotStatus,
                         controls = current.controls.copy(
                             drillFitted = snapshot.robotStatus.drillFitted ?: true,
@@ -371,6 +377,7 @@ class ConsoleViewModel(
 private data class RenderSnapshot(
     val map: org.armadillo.mobile.feature.map.MapRenderModel,
     val telemetry: TelemetryPanelState,
+    val mpuTelemetry: MpuTelemetryState,
     val robotStatus: RobotStatusState,
     val hazards: HazardListState,
     val packetStats: PacketStatsPanelState

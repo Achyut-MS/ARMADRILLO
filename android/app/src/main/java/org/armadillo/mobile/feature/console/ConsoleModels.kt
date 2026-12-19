@@ -15,6 +15,7 @@ import org.armadillo.mobile.feature.seams.PlaceholderDebrisAssist
 import org.armadillo.mobile.feature.seams.PlaceholderVideoSource
 import org.armadillo.mobile.feature.seams.VideoSource
 import org.armadillo.mobile.feature.telemetry.HazardListState
+import org.armadillo.mobile.feature.telemetry.MpuTelemetryState
 import org.armadillo.mobile.feature.telemetry.PacketStatsPanelState
 import org.armadillo.mobile.feature.telemetry.TelemetryPanelState
 import java.util.Locale
@@ -224,6 +225,7 @@ data class ConsoleUiState(
     val map: MapRenderModel = MapRenderModel(),
     val controls: ControlsPanelState = ControlsPanelState(),
     val telemetry: TelemetryPanelState = TelemetryPanelState(),
+    val mpuTelemetry: MpuTelemetryState = MpuTelemetryState(),
     val robotStatus: RobotStatusState = RobotStatusState(),
     val hazards: HazardListState = HazardListState(),
     val packetStats: PacketStatsPanelState = PacketStatsPanelState(),

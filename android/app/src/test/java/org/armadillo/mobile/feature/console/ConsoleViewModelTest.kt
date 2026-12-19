@@ -583,4 +583,37 @@ class ConsoleViewModelTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun testTelemetryAndStatePopulateMpuTelemetry() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val client = FakeTransport()
+        val repo = SessionRepository(client, scope = scope)
+        val connMachine = ConnectionStateMachine(client, repo, enableTicker = false, scope = scope)
+        val dispatcher = CommandDispatcher(client, scope = scope)
+        val viewModel = ConsoleViewModel(repo, connMachine, dispatcher, scope = scope, enableStaleTicker = false)
+
+        try {
+            scope.advanceTimeBy(10)
+            client.inboundPackets.emit(
+                """{"v":1,"type":"state","sequence":0,"timestamp_ms":100,"position":{"x_m":0.0,"y_m":0.0},"heading_deg":123.4,"distance_m":0.0}"""
+            )
+            client.inboundPackets.emit(
+                """{"v":1,"type":"telemetry","sequence":1,"timestamp_ms":200,"telemetry":{"imu_ok":true,"imu_ax_g":0.1,"imu_ay_g":-0.2,"imu_az_g":0.98,"imu_gx_dps":1.1,"imu_gy_dps":-0.3,"imu_gz_dps":4.5,"imu_pitch_deg":-5.8,"imu_roll_deg":-11.5,"imu_yaw_deg":120.0,"imu_temp_c":36.2}}"""
+            )
+            scope.advanceTimeBy(20)
+
+            val mpu = viewModel.uiState.value.mpuTelemetry
+            assertEquals(true, mpu.imuOk)
+            assertEquals(123.4, mpu.headingDeg!!, 1e-6)
+            assertEquals(-5.8, mpu.pitchDeg!!, 1e-6)
+            assertEquals(-11.5, mpu.rollDeg!!, 1e-6)
+            assertEquals(0.98, mpu.accelZG!!, 1e-6)
+            assertEquals(4.5, mpu.gyroZDps!!, 1e-6)
+            assertEquals(36.2, mpu.tempC!!, 1e-6)
+        } finally {
+            connMachine.stop()
+            scope.cancel()
+        }
+    }
 }
