@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARMADRILLO - Circuit view</title>
+<style>
+  body { font-family: "Segoe UI", Arial, Helvetica, sans-serif; margin: 0; padding: 18px; background: #e5e9ef; color: #111827; }
+  .bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; max-width: 1300px; margin: 0 auto 10px; }
+  .bar h1 { font-size: 18px; margin: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: #374151; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 22px; height: 6px; border-radius: 3px; display: inline-block; }
+  .warn { max-width: 1300px; margin: 0 auto 10px; background: #fff1f2; border: 1px solid #fecdd3; color: #9f1239; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+  .canvas { max-width: 1300px; margin: 0 auto; background: #f4f6f9; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.15); overflow: hidden; }
+  svg { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <h1>ARMADRILLO prototype &middot; circuit view</h1>
+  <div class="legend">
+    <span><i class="sw" style="background:#dc2626"></i>5 V fused</span>
+    <span><i class="sw" style="background:#f97316"></i>3.3 V</span>
+    <span><i class="sw" style="background:#111827"></i>GND</span>
+    <span><i class="sw" style="background:#2563eb"></i>PWM / direction</span>
+    <span><i class="sw" style="background:#eab308"></i>Encoder signal</span>
+    <span><i class="sw" style="background:#22c55e"></i>I2C</span>
+    <span><i class="sw" style="background:#a855f7"></i>Analog</span>
+  </div>
+</div>
+<div class="warn"><b>Do not power anything</b> until the kill switch K1 and the common ground are wired and checked. Pin numbers follow docs/hardware/CONNECTIONS.md.</div>
+
+<div class="canvas">
+  <svg id="circuit" viewBox="0 0 1300 880" role="img" aria-label="Circuit drawing of the ARMADRILLO prototype. Signal wires run from the Raspberry Pi 5 header to the two DRV8833 motor drivers, the IR encoder module, the MPU-6050 and the ADS1115. Power is shared on three rails along the bottom: 5 V fused, 3.3 V and GND. The MQ-4 and MQ-136 gas sensors connect to the ADS1115 analog inputs, and an LED driver feeds one LED."></svg>
+</div>
+
+<script>
+(function () {
+  var NS = "http://www.w3.org/2000/svg";
+  var svg = document.getElementById("circuit");
+  var COL = { red: "#dc2626", orange: "#f97316", black: "#111827", blue: "#2563eb", yellow: "#eab308", green: "#22c55e", purple: "#a855f7" };
+  var PIN = "#fbbf24";
+  var RAIL = { five: 800, three: 816, gnd: 832 };
+
+  function el(tag, a, text) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in a) e.setAttribute(k, a[k]);
+    if (text !== undefined) e.textContent = text;
+    svg.appendChild(e);
+    return e;
+  }
+  function label(x, y, t, size, weight, color, anchor) {
+    el("text", { x: x, y: y, "font-size": size || 11, "font-weight": weight || "400", fill: color || "#1f2937", "text-anchor": anchor || "start" }, t);
+  }
+
+  // ---- background -----------------------------------------------------------
+  var defs = el("defs", {});
+  var pat = document.createElementNS(NS, "pattern");
+  pat.setAttribute("id", "grid"); pat.setAttribute("width", "20"); pat.setAttribute("height", "20"); pat.setAttribute("patternUnits", "userSpaceOnUse");
+  var dot = document.createElementNS(NS, "circle");
+  dot.setAttribute("cx", "1"); dot.setAttribute("cy", "1"); dot.setAttribute("r", "1"); dot.setAttribute("fill", "#cbd5e1");
+  pat.appendChild(dot); defs.appendChild(pat);
+  el("rect", { x: 0, y: 0, width: 1300, height: 880, fill: "url(#grid)" });
+
+  var P = {};
+  function pinAt(key, x, y) {
+    P[key] = { x: x, y: y };
+    el("circle", { cx: x, cy: y, r: 3.5, fill: PIN, stroke: "#78350f", "stroke-width": 0.8 });
+  }
+
+  // ---- Raspberry Pi 5 -------------------------------------------------------
+  var PI = { x: 40, y: 100, w: 400, h: 330 };
+  el("rect", { x: PI.x + 4, y: PI.y + 5, width: PI.w, height: PI.h, rx: 10, fill: "#0f172a", opacity: 0.18 });
+  el("rect", { x: PI.x, y: PI.y, width: PI.w, height: PI.h, rx: 10, fill: "#1f7a3c", stroke: "#14532d", "stroke-width": 2 });
+  label(PI.x + 16, PI.y + PI.h - 14, "Raspberry Pi 5", 15, "700", "#ecfdf5");
+  el("rect", { x: 118, y: 118, width: 96, height: 14, rx: 2, fill: "#0b0f14" });
+  label(118, 146, "CSI camera", 9, "400", "#ecfdf5");
+  el("rect", { x: 404, y: 118, width: 44, height: 248, rx: 3, fill: "#111827" });
+
+  function hdr(p) { return { x: (p % 2 === 1) ? 412 : 436, y: 126 + Math.floor((p - 1) / 2) * 12.2 }; }
+  var HEADER = { "3.3V": 1, "GND": 6, "GPIO2": 3, "GPIO3": 5, "GPIO5": 29, "GPIO6": 31, "GPIO10": 19, "GPIO12": 32, "GPIO13": 33, "GPIO16": 36,
+                 "GPIO17": 11, "GPIO18": 12, "GPIO19": 35, "GPIO20": 38, "GPIO21": 40, "GPIO22": 15, "GPIO23": 16, "GPIO24": 18, "GPIO25": 22, "GPIO26": 37, "GPIO27": 13 };
+  Object.keys(HEADER).forEach(function (name) {
+    var h = hdr(HEADER[name]);
+    P["pi:" + name] = { x: h.x, y: h.y };
+    el("circle", { cx: h.x, cy: h.y, r: 3.5, fill: PIN, stroke: "#78350f", "stroke-width": 0.8 });
+    var left = HEADER[name] % 2 === 1;
+    label(left ? 402 : 450, h.y + 3, name, 8.5, "400", "#ecfdf5", left ? "end" : "start");
+  });
+
+  // ---- boards ---------------------------------------------------------------
+  function board(x, y, w, h, title, fill, sub) {
+    el("rect", { x: x + 3, y: y + 4, width: w, height: h, rx: 6, fill: "#0f172a", opacity: 0.18 });
+    el("rect", { x: x, y: y, width: w, height: h, rx: 6, fill: fill, stroke: "#0f172a", "stroke-width": 1.2 });
+    label(x + 12, y + 20, title, 12, "700", "#f9fafb");
+    if (sub) label(x + 12, y + 35, sub, 9.5, "400", "#cbd5e1");
+  }
+  // pin on left edge (tip just outside), with name inside
+  function leftPin(id, name, x, y) { pinAt(id + ":" + name, x - 7, y); label(x + 10, y + 3.5, name, 9.5, "400", "#e5e7eb"); }
+  // pin on right edge
+  function rightPin(id, name, x, y) { pinAt(id + ":" + name, x + 7, y); label(x - 10, y + 3.5, name, 9.5, "400", "#e5e7eb", "end"); }
+
+  // DRV8833 #1 and #2 (chips): signals on the left, power on the right
+  var DX = 640, DW = 170, DH = 130;
+  board(DX, 100, DW, DH, "DRV8833 #1", "#111827", "left tracks");
+  leftPin("drv1", "AIN1", DX, 140); leftPin("drv1", "AIN2", DX, 158); leftPin("drv1", "BIN1", DX, 176); leftPin("drv1", "BIN2", DX, 194);
+  rightPin("drv1", "nSLEEP", DX + DW, 144); rightPin("drv1", "VM", DX + DW, 186); rightPin("drv1", "GND", DX + DW, 216);
+
+  board(DX, 250, DW, DH, "DRV8833 #2", "#111827", "right tracks");
+  leftPin("drv2", "AIN1", DX, 290); leftPin("drv2", "AIN2", DX, 308); leftPin("drv2", "BIN1", DX, 326); leftPin("drv2", "BIN2", DX, 344);
+  rightPin("drv2", "nSLEEP", DX + DW, 294); rightPin("drv2", "VM", DX + DW, 336); rightPin("drv2", "GND", DX + DW, 366);
+
+  // IR encoder module: 8 outputs (one per sensor) on the left, VCC/GND on the right
+  board(DX, 400, DW, 170, "IR encoders x8", "#0f766e", "2 per motor (A/B)");
+  var ENC = ["LF-A", "LF-B", "LR-A", "LR-B", "RF-A", "RF-B", "RR-A", "RR-B"];
+  ENC.forEach(function (n, i) { leftPin("enc", n, DX, 440 + i * 16); });
+  rightPin("enc", "VCC", DX + DW, 446); rightPin("enc", "GND", DX + DW, 530);
+
+  // MPU-6050 and ADS1115 on I2C
+  board(DX, 600, DW, 92, "MPU-6050", "#1d4ed8", "IMU, 0x68");
+  leftPin("mpu", "SDA", DX, 640); leftPin("mpu", "SCL", DX, 660);
+  rightPin("mpu", "VCC", DX + DW, 640); rightPin("mpu", "GND", DX + DW, 660);
+
+  board(DX, 710, DW, 80, "ADS1115", "#1e3a8a", "ADC, 0x48");
+  leftPin("ads", "SDA", DX, 745); leftPin("ads", "SCL", DX, 764);
+  rightPin("ads", "A0", DX + DW, 740); rightPin("ads", "A1", DX + DW, 756);
+
+  // Gas sensors: metal cans with pins on the bottom edge
+  function can(id, title, x, y) {
+    el("rect", { x: x + 3, y: y + 4, width: 80, height: 92, rx: 12, fill: "#0f172a", opacity: 0.18 });
+    el("rect", { x: x, y: y, width: 80, height: 92, rx: 12, fill: "#cbd5e1", stroke: "#64748b" });
+    el("ellipse", { cx: x + 40, cy: y + 14, rx: 28, ry: 9, fill: "#94a3b8", stroke: "#475569" });
+    label(x + 40, y + 50, title, 11, "700", "#0f172a", "middle");
+    label(x + 40, y + 66, "gas sensor", 9, "400", "#334155", "middle");
+    pinAt(id + ":VCC", x + 20, y + 99); pinAt(id + ":GND", x + 40, y + 99); pinAt(id + ":AO", x + 60, y + 99);
+  }
+  can("gas1", "MQ-4", 1000, 600);
+  can("gas2", "MQ-136", 1100, 600);
+
+  // LED driver and LED on the right
+  board(1200, 380, 80, 80, "LED driver", "#111827");
+  pinAt("led:IN+", 1212, 466); pinAt("led:IN-", 1246, 466);
+  pinAt("led:OUT+", 1212, 380 - 7); pinAt("led:OUT-", 1246, 380 - 7);
+  pinAt("led:DIM", 1200 - 7, 420);
+  el("circle", { cx: 1250, cy: 300, r: 18, fill: "#fef9c3", stroke: "#a16207", "stroke-width": 1.5 });
+  el("circle", { cx: 1250, cy: 300, r: 30, fill: "#fde68a", opacity: 0.22 });
+  label(1250, 336, "2 W LED", 10, "400", "#334155", "middle");
+  pinAt("lamp:+", 1242, 318); pinAt("lamp:-", 1258, 318);
+
+  // Camera module (top right) with ribbon to CSI port
+  el("rect", { x: 980, y: 110, width: 90, height: 60, rx: 4, fill: "#0b1220", stroke: "#334155" });
+  el("circle", { cx: 1025, cy: 140, r: 17, fill: "#1e293b", stroke: "#64748b", "stroke-width": 2 });
+  el("circle", { cx: 1025, cy: 140, r: 7, fill: "#0ea5e9", opacity: 0.6 });
+  label(1025, 100, "Pi camera", 10, "400", "#334155", "middle");
+  el("path", { d: "M214 125 C300 125, 340 92, 980 92", fill: "none", stroke: "#94a3b8", "stroke-width": 6, "stroke-linecap": "round", opacity: 0.9 });
+
+  // Motor box, kill switch and fuse (bottom left)
+  el("rect", { x: 40, y: 500, width: 170, height: 118, rx: 10, fill: "#374151", stroke: "#111827", "stroke-width": 1.5 });
+  label(56, 524, "Motor box 5 V 2 A", 12, "700", "#f9fafb");
+  label(56, 542, "bench supply", 10, "400", "#d1d5db");
+  pinAt("pwr:+", 210, 560); pinAt("pwr:-", 210, 606);
+  label(198, 556, "+", 11, "700", "#fca5a5", "end");
+  label(198, 610, "−", 11, "700", "#d1d5db", "end");
+  el("circle", { cx: 262, cy: 560, r: 14, fill: "#dc2626", stroke: "#7f1d1d", "stroke-width": 2 });
+  label(262, 586, "K1 kill", 10, "700", "#111827", "middle");
+  pinAt("k1:L", 248, 560); pinAt("k1:R", 276, 560);
+  el("rect", { x: 300, y: 549, width: 56, height: 22, rx: 4, fill: "#fde68a", stroke: "#92400e" });
+  label(328, 564, "F1 2A", 10, "700", "#78350f", "middle");
+  pinAt("f1:L", 300, 560); pinAt("f1:R", 356, 560);
+  label(362, 546, "5 V fused", 10, "700", "#b91c1c");
+
+  // ---- rails ----------------------------------------------------------------
+  function rail(y, color, name) {
+    el("line", { x1: 24, y1: y, x2: 1260, y2: y, stroke: color, "stroke-width": 5, "stroke-linecap": "round" });
+    label(40, y - 4, name, 10, "700", color);
+  }
+  rail(RAIL.five, COL.red, "5 V fused rail");
+  rail(RAIL.three, COL.orange, "3.3 V rail");
+  rail(RAIL.gnd, COL.black, "GND rail");
+
+  // ---- wires ----------------------------------------------------------------
+  function path(d, color) {
+    el("path", { d: d, fill: "none", stroke: "rgba(15,23,42,0.22)", "stroke-width": 5.5, transform: "translate(1.2,1.6)", "stroke-linejoin": "round" });
+    el("path", { d: d, fill: "none", stroke: color, "stroke-width": 3.2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+  }
+  // Orthogonal signal wire: out of the Pi, across a lane, into the device
+  function signal(fromKey, toKey, color, lane) {
+    var a = P[fromKey], b = P[toKey];
+    if (!a || !b) throw new Error("missing pin " + fromKey + " / " + toKey);
+    path("M" + a.x + " " + a.y + " H" + lane + " V" + b.y + " H" + b.x, color);
+  }
+  // Power drop: from a device pin straight down its own lane onto a rail
+  function drop(fromKey, railY, color, lane) {
+    var a = P[fromKey];
+    if (!a) throw new Error("missing pin " + fromKey);
+    path("M" + a.x + " " + a.y + " H" + lane + " V" + railY, color);
+  }
+  function fixed(d, color) { path(d, color); }
+
+  // Signal lanes (x between 468 and 610), assigned in header order to keep them tidy
+  var lane = 468;
+  var nextLane = function () { var v = lane; lane += 7; return v; };
+
+  // Motor PWM and direction
+  signal("pi:GPIO12", "drv1:AIN1", COL.blue, nextLane());
+  signal("pi:GPIO5",  "drv1:AIN2", COL.blue, nextLane());
+  signal("pi:GPIO13", "drv1:BIN1", COL.blue, nextLane());
+  signal("pi:GPIO6",  "drv1:BIN2", COL.blue, nextLane());
+  signal("pi:GPIO18", "drv2:AIN1", COL.blue, nextLane());
+  signal("pi:GPIO16", "drv2:AIN2", COL.blue, nextLane());
+  signal("pi:GPIO19", "drv2:BIN1", COL.blue, nextLane());
+  signal("pi:GPIO20", "drv2:BIN2", COL.blue, nextLane());
+
+  // Encoder outputs, in the same order as the module's pins
+  var ENC_PI = ["GPIO21", "GPIO26", "GPIO22", "GPIO23", "GPIO24", "GPIO25", "GPIO27", "GPIO17"];
+  ENC.forEach(function (n, i) { signal("pi:" + ENC_PI[i], "enc:" + n, COL.yellow, nextLane()); });
+
+  // I2C: SDA and SCL to both devices
+  signal("pi:GPIO2", "mpu:SDA", COL.green, nextLane());
+  signal("pi:GPIO3", "mpu:SCL", COL.green, nextLane());
+  signal("pi:GPIO2", "ads:SDA", COL.green, nextLane());
+  signal("pi:GPIO3", "ads:SCL", COL.green, nextLane());
+
+  // LED dimming from GPIO10: runs in the gap between the DRV8833 #2 and the encoder module
+  fixed("M" + P["pi:GPIO10"].x + " " + P["pi:GPIO10"].y + " H616 V390 H1190 V420 H" + P["led:DIM"].x, COL.blue);
+
+  // Power from the Pi to the rails: 3.3 V exits left and runs down the margin; GND (pin 9) runs just inside it
+  fixed("M" + P["pi:3.3V"].x + " " + P["pi:3.3V"].y + " H24 V" + RAIL.three, COL.orange);
+  fixed("M412 175 H30 V" + RAIL.gnd, COL.black);
+
+  // Power from the motor box: fused 5 V down to its rail, GND down to its rail
+  fixed("M356 560 V" + RAIL.five, COL.red);
+  fixed("M210 606 H380 V" + RAIL.gnd, COL.black);
+  fixed("M210 560 H248", COL.red);
+  fixed("M276 560 H300", COL.red);
+
+  // Device power: right-edge pins drop to rails in their own lanes (lower devices get the left-most lane)
+  var dropLanes = { "drv1:nSLEEP": 1000, "drv1:VM": 992, "drv1:GND": 984, "drv2:nSLEEP": 976, "drv2:VM": 968, "drv2:GND": 960,
+                    "enc:VCC": 952, "enc:GND": 944, "mpu:VCC": 936, "mpu:GND": 928 };
+  drop("drv1:nSLEEP", RAIL.three, COL.orange, dropLanes["drv1:nSLEEP"]);
+  drop("drv1:VM", RAIL.five, COL.red, dropLanes["drv1:VM"]);
+  drop("drv1:GND", RAIL.gnd, COL.black, dropLanes["drv1:GND"]);
+  drop("drv2:nSLEEP", RAIL.three, COL.orange, dropLanes["drv2:nSLEEP"]);
+  drop("drv2:VM", RAIL.five, COL.red, dropLanes["drv2:VM"]);
+  drop("drv2:GND", RAIL.gnd, COL.black, dropLanes["drv2:GND"]);
+  drop("enc:VCC", RAIL.three, COL.orange, dropLanes["enc:VCC"]);
+  drop("enc:GND", RAIL.gnd, COL.black, dropLanes["enc:GND"]);
+  drop("mpu:VCC", RAIL.three, COL.orange, dropLanes["mpu:VCC"]);
+  drop("mpu:GND", RAIL.gnd, COL.black, dropLanes["mpu:GND"]);
+
+  // ADS1115 power: short drops from its right edge (VDD lane is right of GND so the two never cross)
+  fixed("M" + (DX + DW + 7) + " 772 H920 V" + RAIL.three, COL.orange);
+  fixed("M" + (DX + DW + 7) + " 786 H912 V" + RAIL.gnd, COL.black);
+
+  // Gas sensors: analog outputs to ADS1115 A0 (MQ-4) and A1 (MQ-136), purple
+  var A0 = { x: DX + DW + 7, y: 740 }, A1 = { x: DX + DW + 7, y: 756 };
+  fixed("M1060 699 V" + A0.y + " H" + A0.x, COL.purple);
+  fixed("M1160 699 V" + A1.y + " H" + A1.x, COL.purple);
+  // Gas heaters to the 5 V rail, sensor grounds to the GND rail
+  fixed("M1020 699 V" + RAIL.five, COL.red);
+  fixed("M1120 699 V" + RAIL.five, COL.red);
+  fixed("M1040 699 V" + RAIL.gnd, COL.black);
+  fixed("M1140 699 V" + RAIL.gnd, COL.black);
+
+  // LED driver: 5 V and GND down to rails; output to the LED lamp pins
+  fixed("M1212 466 V" + RAIL.five, COL.red);
+  fixed("M1246 466 V" + RAIL.gnd, COL.black);
+  fixed("M1212 373 V318 H1242", COL.red);
+  fixed("M1246 373 V336 H1258 V318", COL.black);
+})();
+</script>
+</body>
+</html>
