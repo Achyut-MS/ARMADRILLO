@@ -41,6 +41,10 @@ class CommandDispatcher(
     private val _ledOn = MutableStateFlow(false)
     val ledOn: StateFlow<Boolean> = _ledOn.asStateFlow()
 
+    private val _motorsOn = MutableStateFlow<Set<Int>>(emptySet())
+    val motorsOn: StateFlow<Set<Int>> = _motorsOn.asStateFlow()
+    private val motorJobs = mutableMapOf<Int, Job>()
+
     private var drillJob: Job? = null
     private var estopBurstJob: Job? = null
     private var linkJob: Job? = null
@@ -54,6 +58,7 @@ class CommandDispatcher(
         transportClient = newClient
         emitter = CommandEmitter(newClient)
         stopDrill()
+        stopMotors()
         _ledOn.value = false
         linkJob?.cancel()
         linkJob = scope.launch {
@@ -74,6 +79,7 @@ class CommandDispatcher(
             is LinkEvent.Disconnected, is LinkEvent.Error -> {
                 isLinkActive = false
                 stopDrill()
+                stopMotors()
                 _ledOn.value = false // the robot switches it off on a lost link
                 if (_motionState.value is MotionState.Driving) {
                     motionStrategy.stop(emitter)
@@ -90,6 +96,7 @@ class CommandDispatcher(
     suspend fun onDrivePress(command: CommandType) {
         if (_motionState.value is MotionState.EstopLatched) return
         stopDrill()
+        stopMotors()
         _motionState.value = MotionState.Driving(command)
         motionStrategy.onPress(command, emitter, scope)
     }
@@ -134,6 +141,47 @@ class CommandDispatcher(
         _drillRunning.value = false
     }
 
+    /**
+     * Bench test toggle for one motor (1 or 2). The ON command repeats while enabled, so
+     * the robot's watchdog stops the motor if the app or the link goes away.
+     */
+    @Synchronized
+    fun toggleMotor(motor: Int) {
+        require(motor == 1 || motor == 2)
+        if (motorJobs.containsKey(motor)) {
+            stopMotor(motor)
+            return
+        }
+        val motion = _motionState.value
+        if (motion is MotionState.EstopLatched || motion is MotionState.Driving) return
+        stopDrill()
+        val on = if (motor == 1) CommandType.MOTOR1_ON else CommandType.MOTOR2_ON
+        val off = if (motor == 1) CommandType.MOTOR1_OFF else CommandType.MOTOR2_OFF
+        _motorsOn.value = _motorsOn.value + motor
+        motorJobs[motor] = scope.launch {
+            try {
+                while (isActive) {
+                    emitter.emit(on)
+                    delay(100L)
+                }
+            } finally {
+                withContext(NonCancellable) { runCatching { emitter.emit(off) } }
+            }
+        }
+    }
+
+    @Synchronized
+    private fun stopMotor(motor: Int) {
+        motorJobs.remove(motor)?.cancel()
+        _motorsOn.value = _motorsOn.value - motor
+    }
+
+    @Synchronized
+    fun stopMotors() {
+        stopMotor(1)
+        stopMotor(2)
+    }
+
     suspend fun setLed(on: Boolean) {
         emitter.emit(if (on) CommandType.LED_ON else CommandType.LED_OFF)
         _ledOn.value = on
@@ -141,6 +189,7 @@ class CommandDispatcher(
 
     suspend fun stop() {
         stopDrill()
+        stopMotors()
         if (_motionState.value is MotionState.EstopLatched) return
         motionStrategy.stop(emitter)
         _motionState.value = MotionState.Idle
@@ -149,6 +198,7 @@ class CommandDispatcher(
     suspend fun sendEstop(): CommandPacket {
         // 1. Immediately cancel any active motion and latch ESTOP
         stopDrill()
+        stopMotors()
         motionStrategy.stop(emitter)
         _motionState.value = MotionState.EstopLatched
 
@@ -233,6 +283,7 @@ class CommandDispatcher(
 
     fun close() {
         stopDrill()
+        stopMotors()
         estopBurstJob?.cancel()
         estopBurstJob = null
         linkJob?.cancel()

@@ -10,21 +10,24 @@ class MotorHal {
  public:
   virtual ~MotorHal() {}
   virtual void write(float left, float right) = 0;  // -1..1
+  virtual void writeSingle(int motor, float speed) = 0;  // 0 = left front, 1 = left rear
   virtual void off() = 0;
   virtual void persistLatch(bool latched) = 0;
 };
 
 class MotorSafety {
  public:
-  MotorSafety(MotorHal& hal, bool latched, uint32_t watchdog_ms, float drive_speed, float turn_speed)
+  MotorSafety(MotorHal& hal, bool latched, uint32_t watchdog_ms, float drive_speed, float turn_speed,
+              float single_speed = 1.0f)
       : hal_(hal), latched_(latched), watchdog_ms_(watchdog_ms),
-        drive_(drive_speed), turn_(turn_speed) {
+        drive_(drive_speed), turn_(turn_speed), single_speed_(single_speed) {
     hal_.off();
   }
 
   float left() const { return left_; }
   float right() const { return right_; }
-  bool idle() const { return left_ == 0.0f && right_ == 0.0f; }
+  bool idle() const { return left_ == 0.0f && right_ == 0.0f && !single_[0] && !single_[1]; }
+  bool single(int motor) const { return single_[motor]; }
   bool latched() const { return latched_; }
 
   // Returns false for an unknown name.
@@ -37,14 +40,32 @@ class MotorSafety {
     else return false;
     if (latched_) return true;  // ignored while ESTOP is latched
     last_drive_ms_ = now_ms;
+    single_[0] = single_[1] = false;  // driving replaces the single-motor test
     hal_.write(l, r);
     left_ = l;
     right_ = r;
     return true;
   }
 
+  // Bench test: one motor on its own. Off unless `on` keeps arriving (same watchdog).
+  void setSingle(int motor, bool on, uint32_t now_ms) {
+    if (on && latched_) return;
+    if (on) {
+      if (left_ != 0.0f || right_ != 0.0f) {  // leave normal driving first
+        left_ = right_ = 0.0f;
+        hal_.off();
+      }
+      last_single_ms_[motor] = now_ms;
+    } else if (!single_[motor]) {
+      return;
+    }
+    single_[motor] = on;
+    hal_.writeSingle(motor, on ? single_speed_ : 0.0f);
+  }
+
   void stop() {
     left_ = right_ = 0.0f;
+    single_[0] = single_[1] = false;
     hal_.off();
   }
 
@@ -64,7 +85,10 @@ class MotorSafety {
 
   // Call often. Stops the motors if no drive command arrived within the window.
   void tick(uint32_t now_ms) {
-    if (!idle() && now_ms - last_drive_ms_ >= watchdog_ms_) stop();
+    if ((left_ != 0.0f || right_ != 0.0f) && now_ms - last_drive_ms_ >= watchdog_ms_) stop();
+    for (int m = 0; m < 2; m++) {
+      if (single_[m] && now_ms - last_single_ms_[m] >= watchdog_ms_) setSingle(m, false, now_ms);
+    }
   }
 
  private:
@@ -74,6 +98,9 @@ class MotorSafety {
   float drive_, turn_;
   float left_ = 0, right_ = 0;
   uint32_t last_drive_ms_ = 0;
+  float single_speed_;
+  bool single_[2] = {false, false};
+  uint32_t last_single_ms_[2] = {0, 0};
 };
 
 // Hold-to-run drill. Off unless DRILL_ON keeps arriving. Port of robot/motors/drill.py.

@@ -194,6 +194,7 @@ class MainActivity : ComponentActivity() {
                         activeViewModel.onDrillPress()
                     },
                     onDrillRelease = { activeViewModel.onDrillRelease() },
+                    onMotorToggle = { motor -> activeViewModel.onMotorToggle(motor) },
                     onLedToggle = {
                         scope.launch(Dispatchers.Default) { activeViewModel.toggleLed() }
                     },

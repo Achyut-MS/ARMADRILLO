@@ -27,8 +27,11 @@ class Drv8833Motors : public MotorHal {
 
   void write(float left, float right) override {
     set(LEFT_MOTORS[0], left); set(LEFT_MOTORS[1], left);
+    if (LEFT_MOTORS_ONLY) return;
     set(RIGHT_MOTORS[0], right); set(RIGHT_MOTORS[1], right);
   }
+
+  void writeSingle(int motor, float speed) override { set(LEFT_MOTORS[motor], speed); }
 
   void off() override {
     for (const MotorPins& m : kAll) { ledcWrite(m.a, 0); ledcWrite(m.b, 0); }

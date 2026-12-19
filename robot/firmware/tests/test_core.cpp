@@ -16,7 +16,9 @@ static int failures = 0;
 struct FakeMotors : MotorHal {
   float l = 0, r = 0; bool persisted = false; int persists = 0;
   void write(float a, float b) override { l = a; r = b; }
-  void off() override { l = r = 0; }
+  void off() override { l = r = 0; one[0] = one[1] = 0; }
+  float one[2] = {0, 0};
+  void writeSingle(int m, float v) override { one[m] = v; }
   void persistLatch(bool v) override { persisted = v; persists++; }
 };
 struct FakeDrill : DrillHal {
@@ -82,6 +84,30 @@ static void testMotors() {
   MotorSafety restored(hal2, true, 250, 0.4f, 0.4f);  // latch restored from storage
   restored.drive("FORWARD", 1);
   CHECK(restored.idle());
+}
+
+static void testSingleMotors() {
+  FakeMotors hal;
+  MotorSafety m(hal, false, 250, 0.4f, 0.4f, 1.0f);
+  CHECK(parseCommand("{\"v\":1,\"type\":\"command\",\"command\":\"MOTOR2_ON\"}", new Command{}) == nullptr);
+  m.setSingle(0, true, 1000);
+  CHECK(hal.one[0] == 1.0f && hal.one[1] == 0 && !m.idle() && m.left() == 0);
+  m.setSingle(1, true, 1100);
+  CHECK(hal.one[0] == 1.0f && hal.one[1] == 1.0f);
+  m.tick(1260);                                   // motor 1 expired, motor 2 still fresh
+  CHECK(hal.one[0] == 0 && hal.one[1] == 1.0f);
+  m.setSingle(1, false, 1270);
+  CHECK(hal.one[1] == 0 && m.idle());
+  m.drive("FORWARD", 2000);
+  m.setSingle(0, true, 2010);                     // leaves normal driving
+  CHECK(hal.l == 0 && hal.one[0] == 1.0f);
+  m.drive("FORWARD", 2020);
+  CHECK(!m.single(0) && hal.l == 0.4f);
+  m.setSingle(0, true, 2030);
+  m.estop();
+  CHECK(m.idle() && hal.one[0] == 0);
+  m.setSingle(0, true, 2040);
+  CHECK(m.idle());                                // ignored while latched
 }
 
 static void testController() {
@@ -250,7 +276,7 @@ static void trace() {
 
 int main(int argc, char** argv) {
   if (argc > 1 && std::string(argv[1]) == "trace") { trace(); return 0; }
-  testParse(); testMotors(); testController(); testDeadReckoning(); testGas(); testPackets(); testLight();
+  testParse(); testMotors(); testSingleMotors(); testController(); testDeadReckoning(); testGas(); testPackets(); testLight();
   std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
   return failures ? 1 : 0;
 }

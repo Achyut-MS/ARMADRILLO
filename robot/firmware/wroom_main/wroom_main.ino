@@ -201,6 +201,8 @@ static void publishTelemetry(uint32_t now) {
 #endif
   t["estop_latched"] = motors->latched();
   t["led_on"] = ctl->headlamp;
+  t["motor1_on"] = motors->single(0);
+  t["motor2_on"] = motors->single(1);
   t["drill_on"] = drill->running();
   if (drill->simulated()) t["drill_simulated"] = true;
   t["imu_ok"] = imu.fresh();
@@ -254,7 +256,7 @@ void setup() {
   showColor({true, true, false});  // yellow: starting, keep the robot still
 
   bool latched = motorHal.storedLatch();
-  motors = new MotorSafety(motorHal, latched, WATCHDOG_MS, DRIVE_SPEED, TURN_SPEED);
+  motors = new MotorSafety(motorHal, latched, WATCHDOG_MS, DRIVE_SPEED, TURN_SPEED, SINGLE_MOTOR_SPEED);
   drillHal.begin();
   drill = new Drill(drillHal, WATCHDOG_MS, DrillOutput::simulated());
   loc = new DeadReckoning(MAX_SPEED_M_S);

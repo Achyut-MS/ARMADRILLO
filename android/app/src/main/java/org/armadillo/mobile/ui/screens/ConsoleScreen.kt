@@ -52,6 +52,7 @@ import org.armadillo.mobile.ui.components.LandmarkButton
 import org.armadillo.mobile.ui.components.LandmarkResetButton
 import org.armadillo.mobile.ui.components.LedButton
 import org.armadillo.mobile.ui.components.MapCanvas
+import org.armadillo.mobile.ui.components.MotorTestButtons
 import org.armadillo.mobile.ui.components.MpuTelemetryPanel
 import org.armadillo.mobile.ui.components.PacketStatsPanel
 import org.armadillo.mobile.ui.components.RobotStatusPanel
@@ -84,6 +85,7 @@ fun ConsoleScreen(
     onDrillPress: () -> Unit = {},
     onDrillRelease: () -> Unit = {},
     onLedToggle: () -> Unit = {},
+    onMotorToggle: (Int) -> Unit = {},
     onHazardClick: (org.armadillo.mobile.core.model.HazardData) -> Unit = {},
     onResetMapView: () -> Unit = { gestureController.onResetView(emptyList()) },
     modifier: Modifier = Modifier
@@ -150,6 +152,7 @@ fun ConsoleScreen(
                             onDrillPress = onDrillPress,
                             onDrillRelease = onDrillRelease,
                             onLedToggle = onLedToggle,
+                            onMotorToggle = onMotorToggle,
                             onHazardClick = onHazardClick,
                             onResetMapView = onResetMapView
                         )
@@ -167,6 +170,7 @@ fun ConsoleScreen(
                             onDrillPress = onDrillPress,
                             onDrillRelease = onDrillRelease,
                             onLedToggle = onLedToggle,
+                            onMotorToggle = onMotorToggle,
                             onHazardClick = onHazardClick,
                             onResetMapView = onResetMapView
                         )
@@ -211,6 +215,7 @@ private fun PortraitConsoleLayout(
     onDrillPress: () -> Unit,
     onDrillRelease: () -> Unit,
     onLedToggle: () -> Unit,
+    onMotorToggle: (Int) -> Unit,
     onHazardClick: (org.armadillo.mobile.core.model.HazardData) -> Unit,
     onResetMapView: () -> Unit
 ) {
@@ -233,14 +238,24 @@ private fun PortraitConsoleLayout(
                 .padding(horizontal = 8.dp, vertical = 4.dp)
                 .testTag("camera_feed_panel")
         ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = 10.dp)
+            ) {
+                MotorTestButtons(
+                    motorsOn = uiState.controls.motorsOn,
+                    enabled = !uiState.controls.estop.isLatched && uiState.robotStatus.estopLatched != true,
+                    onToggle = onMotorToggle
+                )
+                Spacer(modifier = Modifier.height(6.dp))
             VirtualJoystick(
                 onDirectionPress = onDirectionPress,
                 onDirectionRelease = onDirectionRelease,
                 disabled = uiState.controls.estop.isLatched,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = 10.dp)
             )
+            }
             HudActionCluster(
                 uiState = uiState,
                 onLandmarkClick = onLandmarkClick,
@@ -365,6 +380,7 @@ private fun LandscapeConsoleLayout(
     onDrillPress: () -> Unit,
     onDrillRelease: () -> Unit,
     onLedToggle: () -> Unit,
+    onMotorToggle: (Int) -> Unit,
     onHazardClick: (org.armadillo.mobile.core.model.HazardData) -> Unit,
     onResetMapView: () -> Unit
 ) {
@@ -407,15 +423,25 @@ private fun LandscapeConsoleLayout(
                     .weight(1f)
                     .testTag("camera_feed_panel")
             ) {
-                VirtualJoystick(
+                Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = 10.dp)
+            ) {
+                MotorTestButtons(
+                    motorsOn = uiState.controls.motorsOn,
+                    enabled = !uiState.controls.estop.isLatched && uiState.robotStatus.estopLatched != true,
+                    onToggle = onMotorToggle
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+            VirtualJoystick(
                     onDirectionPress = onDirectionPress,
                     onDirectionRelease = onDirectionRelease,
                     disabled = uiState.controls.estop.isLatched,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 12.dp, bottom = 10.dp)
-                )
-                HudActionCluster(
+                    )
+            }
+            HudActionCluster(
                     uiState = uiState,
                     onLandmarkClick = onLandmarkClick,
                     onLandmarkResetClick = onLandmarkResetClick,

@@ -108,6 +108,9 @@ class ConsoleViewModel(
                 if (robotStatus.drillFitted == false || robotStatus.drillSimulated == true) {
                     commandDispatcher.stopDrill()
                 }
+                if (robotStatus.estopLatched == true) {
+                    commandDispatcher.stopMotors()
+                }
                 RenderSnapshot(mapModel, telemetryState, mpuTelemetryState, robotStatus, hazardsState, statsState)
             }.conflate().collect { snapshot ->
                 _uiState.update { current ->
@@ -197,10 +200,17 @@ class ConsoleViewModel(
                             drillRunning = current.controls.drillRunning,
                             ledOn = current.controls.ledOn,
                             drillFitted = current.controls.drillFitted,
-                            drillSimulated = current.controls.drillSimulated
+                            drillSimulated = current.controls.drillSimulated,
+                            motorsOn = current.controls.motorsOn
                         )
                     )
                 }
+            }
+        }
+
+        scope.launch {
+            commandDispatcher.motorsOn.collect { motors ->
+                _uiState.update { it.copy(controls = it.controls.copy(motorsOn = motors)) }
             }
         }
 
@@ -220,6 +230,11 @@ class ConsoleViewModel(
     }
 
     fun onDrillRelease() = commandDispatcher.stopDrill()
+
+    fun onMotorToggle(motor: Int) {
+        if (_uiState.value.robotStatus.estopLatched == true) return
+        commandDispatcher.toggleMotor(motor)
+    }
 
     suspend fun toggleLed() = withContext(Dispatchers.Default) {
         // A send failure leaves the switch unchanged.

@@ -11,7 +11,7 @@
 
 namespace armadrillo {
 
-enum class Cmd { Forward, Reverse, Left, Right, Stop, Estop, DrillOn, DrillOff, LedOn, LedOff, LandmarkSet };
+enum class Cmd { Forward, Reverse, Left, Right, Stop, Estop, DrillOn, DrillOff, LedOn, LedOff, LandmarkSet, Motor1On, Motor1Off, Motor2On, Motor2Off };
 
 struct Command {
   Cmd type;
@@ -31,7 +31,9 @@ inline const char* parseCommand(const char* line, Command* out) {
   struct { const char* name; Cmd type; } table[] = {
       {"FORWARD", Cmd::Forward}, {"REVERSE", Cmd::Reverse}, {"LEFT", Cmd::Left},
       {"RIGHT", Cmd::Right}, {"DRILL_ON", Cmd::DrillOn}, {"DRILL_OFF", Cmd::DrillOff},
-      {"LED_ON", Cmd::LedOn}, {"LED_OFF", Cmd::LedOff}, {"LANDMARK_SET", Cmd::LandmarkSet}};
+      {"LED_ON", Cmd::LedOn}, {"LED_OFF", Cmd::LedOff}, {"LANDMARK_SET", Cmd::LandmarkSet},
+      {"MOTOR1_ON", Cmd::Motor1On}, {"MOTOR1_OFF", Cmd::Motor1Off},
+      {"MOTOR2_ON", Cmd::Motor2On}, {"MOTOR2_OFF", Cmd::Motor2Off}};
   bool found = false;
   for (auto& row : table) {
     if (name && !std::strcmp(name, row.name)) { out->type = row.type; found = true; break; }

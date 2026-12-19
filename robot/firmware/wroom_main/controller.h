@@ -35,6 +35,10 @@ class Controller {
       case Cmd::DrillOff: drill_.off(); break;
       case Cmd::LedOn: headlamp = true; break;
       case Cmd::LedOff: headlamp = false; break;
+      case Cmd::Motor1On: drill_.off(); motors_.setSingle(0, true, now_ms); break;
+      case Cmd::Motor1Off: motors_.setSingle(0, false, now_ms); break;
+      case Cmd::Motor2On: drill_.off(); motors_.setSingle(1, true, now_ms); break;
+      case Cmd::Motor2Off: motors_.setSingle(1, false, now_ms); break;
       case Cmd::LandmarkSet: {
         const Landmark* lm = landmarks_.select(c.landmark_id);
         if (lm) {

@@ -15,6 +15,10 @@ constexpr uint8_t PWM_BITS = 10;
 constexpr uint32_t WATCHDOG_MS = 250;   // motors stop this long after the last drive command
 constexpr float DRIVE_SPEED = 0.4f;     // PWM duty 0..1; keep low on the 2 A supply
 constexpr float TURN_SPEED = 0.4f;
+// Two-motor bench test: only the left front and left rear motors are driven.
+// Set false to drive all four again.
+constexpr bool LEFT_MOTORS_ONLY = true;
+constexpr float SINGLE_MOTOR_SPEED = 1.0f;  // the app's Motor 1 / Motor 2 buttons
 
 // ---- Sensors -----------------------------------------------------------------
 constexpr int PIN_SDA = 21, PIN_SCL = 22;   // MPU-6050
