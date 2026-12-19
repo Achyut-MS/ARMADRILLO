@@ -9,7 +9,9 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.armadillo.mobile.core.connection.ConnectionState
 import org.armadillo.mobile.core.connection.ConnectionStateMachine
 import org.armadillo.mobile.core.control.CommandDispatcher
@@ -156,10 +158,16 @@ class StreamTransportClientEndToEndTest {
         assertTrue(dispatcher.pendingLandmarks.value.contains("LM-01"))
         delay(100)
 
-        // 3. Verify server received commands
-        assertTrue(receivedCommands.any { it.contains("FORWARD") }, "Server should receive FORWARD")
-        assertTrue(receivedCommands.any { it.contains("STOP") }, "Server should receive STOP")
-        assertTrue(receivedCommands.any { it.contains("LANDMARK_SET") }, "Server should receive LANDMARK_SET")
+        // 3. Verify server received commands with v=1 and type="command"
+        assertTrue(receivedCommands.isNotEmpty(), "Server should receive outbound commands")
+        val parsedCommands = receivedCommands.map { Json.parseToJsonElement(it).jsonObject }
+        parsedCommands.forEach { obj ->
+            assertEquals(JsonPrimitive(1), obj["v"], "Expected v=1 in $obj")
+            assertEquals(JsonPrimitive("command"), obj["type"], "Expected type=command in $obj")
+        }
+        assertTrue(parsedCommands.any { it["command"] == JsonPrimitive("FORWARD") }, "Server should receive FORWARD")
+        assertTrue(parsedCommands.any { it["command"] == JsonPrimitive("STOP") }, "Server should receive STOP")
+        assertTrue(parsedCommands.any { it["command"] == JsonPrimitive("LANDMARK_SET") }, "Server should receive LANDMARK_SET")
 
         // 4. Verify landmark_applied event arrived through repository
         val state = repo.appState.value

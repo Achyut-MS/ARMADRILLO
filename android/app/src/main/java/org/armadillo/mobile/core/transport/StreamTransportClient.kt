@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.armadillo.mobile.core.model.CommandPacket
+import org.armadillo.mobile.core.model.ContractPacket
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
@@ -41,6 +42,7 @@ class StreamTransportClient(
     private val json = Json { 
         ignoreUnknownKeys = true 
         encodeDefaults = true 
+        classDiscriminator = "type"
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -97,7 +99,7 @@ class StreamTransportClient(
         sendMutex.withLock {
             val w = writer ?: return@withContext false
             return@withContext try {
-                val raw = json.encodeToString(commandPacket) + "\n"
+                val raw = json.encodeToString(ContractPacket.serializer(), commandPacket) + "\n"
                 w.write(raw)
                 w.flush()
                 true

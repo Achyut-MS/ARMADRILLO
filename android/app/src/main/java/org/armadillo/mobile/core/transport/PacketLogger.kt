@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.armadillo.mobile.core.model.CommandPacket
+import org.armadillo.mobile.core.model.ContractPacket
 import java.io.Writer
 
 @Serializable
@@ -25,6 +26,7 @@ class PacketLogger(
     private val json = Json { 
         ignoreUnknownKeys = true 
         encodeDefaults = true
+        classDiscriminator = "type"
     }
 
     fun logInbound(raw: String, accepted: Boolean, reason: String? = null): LogEntry {
@@ -40,7 +42,7 @@ class PacketLogger(
     }
 
     fun logOutbound(commandPacket: CommandPacket, raw: String? = null): LogEntry {
-        val packetJson = raw ?: json.encodeToString(commandPacket)
+        val packetJson = raw ?: json.encodeToString(ContractPacket.serializer(), commandPacket)
         val entry = LogEntry(
             dir = "tx",
             t_app_ms = clock(),

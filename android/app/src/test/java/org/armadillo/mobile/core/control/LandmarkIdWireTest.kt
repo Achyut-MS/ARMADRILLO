@@ -19,7 +19,7 @@ import java.net.ServerSocket
 /** Checks the command JSON as it actually leaves the app. */
 class LandmarkIdWireTest {
 
-    private val baseKeys = setOf("v", "sequence", "timestamp_ms", "command")
+    private val baseKeys = setOf("type", "v", "sequence", "timestamp_ms", "command")
 
     /** Runs [send] against a real stream transport and returns the [count] lines received. */
     private fun captureWire(count: Int, send: suspend (CommandDispatcher) -> Unit): List<JsonObject> = runBlocking {
@@ -43,9 +43,10 @@ class LandmarkIdWireTest {
     fun testLandmarkSetCarriesLandmarkId() {
         val packet = captureWire(1) { it.sendLandmarkSet("LM-01") }.single()
 
+        assertEquals(JsonPrimitive("command"), packet["type"])
         assertEquals(JsonPrimitive("LANDMARK_SET"), packet["command"])
         assertEquals(JsonPrimitive("LM-01"), packet["landmark_id"])
-        assertEquals(baseKeys + "landmark_id", packet.keys - "type")
+        assertEquals(baseKeys + "landmark_id", packet.keys)
     }
 
     @Test
@@ -56,8 +57,9 @@ class LandmarkIdWireTest {
             pending = it.pendingLandmarks.value
         }.single()
 
+        assertEquals(JsonPrimitive("command"), packet["type"])
         assertEquals(JsonPrimitive("LANDMARK_SET"), packet["command"])
-        assertEquals(baseKeys, packet.keys - "type")
+        assertEquals(baseKeys, packet.keys)
         assertTrue(pending.isEmpty())
     }
 
@@ -68,7 +70,10 @@ class LandmarkIdWireTest {
             others.forEach { dispatcher.emitter.emit(it) }
         }
 
-        packets.forEach { assertEquals(baseKeys, it.keys - "type", "Unexpected keys in $it") }
+        packets.forEach {
+            assertEquals(JsonPrimitive("command"), it["type"], "Missing type discriminator in $it")
+            assertEquals(baseKeys, it.keys, "Unexpected keys in $it")
+        }
     }
 
     @Test
@@ -89,7 +94,9 @@ class LandmarkIdWireTest {
         val logger = PacketLogger()
 
         val raw = logger.logOutbound(emitter.emit(CommandType.STOP)).raw
+        val obj = Json.parseToJsonElement(raw).jsonObject
 
+        assertEquals(JsonPrimitive("command"), obj["type"], raw)
         assertFalse(raw.contains("landmark_id"), raw)
     }
 }
