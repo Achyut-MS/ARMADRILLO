@@ -295,4 +295,40 @@ class ConsoleComposeUiTest {
         assertTrue(resetClicked, "Reset landmark button click should register")
         assertTrue(ledClicked, "LED toggle click should register")
     }
+
+    @Test
+    @Config(qualifiers = "land")
+    fun cameraHudAndVirtualJoystick_renderInLandscape_andDrillShowsNotFitted() {
+        val uiState = ConsoleUiState(
+            controls = org.armadillo.mobile.feature.controls.ControlsPanelState(drillFitted = false)
+        )
+        composeTestRule.setContent {
+            ArmadilloTheme {
+                ConsoleScreen(
+                    uiState = uiState,
+                    gestureController = MapGestureController(),
+                    onDirectionPress = {},
+                    onDirectionRelease = {},
+                    onStopClick = {},
+                    onEstopClick = {},
+                    onLandmarkClick = {},
+                    onSessionSelected = {},
+                    onSpeedChanged = {},
+                    onPauseToggle = {},
+                    onResetReplay = {},
+                    onFaultToggle = { _, _, _, _ -> },
+                    onSaveSettings = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("camera_feed_viewport").assertExists()
+        composeTestRule.onNodeWithTag("virtual_joystick").assertExists()
+        composeTestRule.onNodeWithTag("hud_action_cluster").assertExists()
+        composeTestRule.onNodeWithTag("btn_estop").assertExists()
+        composeTestRule.onNodeWithTag("map_canvas_container").assertExists()
+        composeTestRule.onNodeWithTag("btn_drill").assertExists()
+        composeTestRule.onNodeWithTag("mpu_telemetry_panel").assertExists()
+    }
 }

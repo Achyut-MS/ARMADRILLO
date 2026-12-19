@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -39,21 +40,23 @@ import org.armadillo.mobile.feature.console.ConsoleUiState
 import org.armadillo.mobile.feature.console.SettingsState
 import org.armadillo.mobile.feature.map.MapGestureController
 import org.armadillo.mobile.ui.components.AlertsBar
-import org.armadillo.mobile.ui.components.CameraFeedPanel
+import org.armadillo.mobile.ui.components.CameraHudViewport
 import org.armadillo.mobile.ui.components.ConnectionBanner
 import org.armadillo.mobile.ui.components.DrillButton
 import org.armadillo.mobile.ui.components.DriveDirection
-import org.armadillo.mobile.ui.components.DrivePad
 import org.armadillo.mobile.ui.components.EstopButton
 import org.armadillo.mobile.ui.components.HazardListPanel
 import org.armadillo.mobile.ui.components.HonestyBannerBar
+import org.armadillo.mobile.ui.components.HudActionCluster
 import org.armadillo.mobile.ui.components.LandmarkButton
 import org.armadillo.mobile.ui.components.LandmarkResetButton
 import org.armadillo.mobile.ui.components.LedButton
 import org.armadillo.mobile.ui.components.MapCanvas
+import org.armadillo.mobile.ui.components.MpuTelemetryPanel
 import org.armadillo.mobile.ui.components.PacketStatsPanel
 import org.armadillo.mobile.ui.components.RobotStatusPanel
 import org.armadillo.mobile.ui.components.TelemetryPanel
+import org.armadillo.mobile.ui.components.VirtualJoystick
 import org.armadillo.mobile.ui.theme.AccentCyan
 import org.armadillo.mobile.ui.theme.DarkBackground
 import org.armadillo.mobile.ui.theme.DarkBorder
@@ -214,29 +217,45 @@ private fun PortraitConsoleLayout(
     val scrollState = rememberScrollState()
     val configuration = LocalConfiguration.current
     val screenHeight = configuration.screenHeightDp.dp
-    val guaranteedMapHeight = maxOf(screenHeight * 0.40f, 280.dp)
+    val cameraHeight = maxOf(screenHeight * 0.44f, 300.dp)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .testTag("portrait_console_layout")
     ) {
-        // 1. Guaranteed height 2D Map at the top (~40% screen height, min 280dp)
-        Box(
+        // 1. Largest display at the top: Live Camera Feed with translucent game-HUD overlay controls
+        CameraHudViewport(
+            videoSource = uiState.videoSource,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(guaranteedMapHeight)
+                .height(cameraHeight)
                 .padding(horizontal = 8.dp, vertical = 4.dp)
+                .testTag("camera_feed_panel")
         ) {
-            MapCanvas(
-                renderModel = uiState.mapRenderModel,
-                gestureController = gestureController,
-                onResetView = onResetMapView,
-                modifier = Modifier.fillMaxSize()
+            VirtualJoystick(
+                onDirectionPress = onDirectionPress,
+                onDirectionRelease = onDirectionRelease,
+                disabled = uiState.controls.estop.isLatched,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = 10.dp)
+            )
+            HudActionCluster(
+                uiState = uiState,
+                onLandmarkClick = onLandmarkClick,
+                onLandmarkResetClick = onLandmarkResetClick,
+                onDrillPress = onDrillPress,
+                onDrillRelease = onDrillRelease,
+                onLedToggle = onLedToggle,
+                onStopClick = onStopClick,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 10.dp, bottom = 10.dp)
             )
         }
 
-        // 2. Scrollable Middle Area: Connection Banner, Alerts, Telemetry, Video, Hazards, Packet Stats
+        // 2. Scrollable Middle Area: Status banners, smaller Map panel, MPU, Telemetry, Hazards, Stats
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -244,7 +263,6 @@ private fun PortraitConsoleLayout(
                 .verticalScroll(scrollState)
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
-            // Connection Banner & Alerts
             ConnectionBanner(
                 connectionState = uiState.connectionState,
                 fixAgeMs = uiState.fixAgeMs,
@@ -263,25 +281,39 @@ private fun PortraitConsoleLayout(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            RobotStatusPanel(status = uiState.robotStatus)
+            // Smaller 2D Map panel
+            Surface(
+                color = DarkSurface,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, DarkBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(210.dp)
+            ) {
+                MapCanvas(
+                    renderModel = uiState.mapRenderModel,
+                    gestureController = gestureController,
+                    onResetView = onResetMapView,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Telemetry Cards
+            MpuTelemetryPanel(model = uiState.mpuTelemetry)
+
+            Spacer(modifier = Modifier.height(6.dp))
+
             TelemetryPanel(model = uiState.telemetry)
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             RobotStatusPanel(status = uiState.robotStatus)
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Live Camera Feed (MJPEG)
-            CameraFeedPanel(videoSource = uiState.videoSource)
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Hazard List
             HazardListPanel(
                 hazards = uiState.hazards,
                 onHazardClick = onHazardClick
@@ -289,13 +321,12 @@ private fun PortraitConsoleLayout(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Packet Stats
             PacketStatsPanel(stats = uiState.packetStats)
 
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        // 3. Pinned Bottom Bar: ESTOP and Drive Pad + Landmark (Always Visible, Never Overlapping Map)
+        // 3. Pinned Bottom Bar: Prominent, always-visible Emergency Stop
         Surface(
             color = DarkSurface,
             border = BorderStroke(1.dp, DarkBorder),
@@ -303,12 +334,11 @@ private fun PortraitConsoleLayout(
                 .fillMaxWidth()
                 .testTag("pinned_bottom_controls")
         ) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                // ESTOP Button (Prominent)
                 EstopButton(
                     isLatched = uiState.controls.estop.isLatched,
                     isNotDelivered = uiState.controls.estop.isNotDelivered,
@@ -316,34 +346,6 @@ private fun PortraitConsoleLayout(
                     onClearConfirmed = onClearEstopClick,
                     modifier = Modifier.fillMaxWidth()
                 )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // Drive Pad
-                    DrivePad(
-                        onDirectionPress = onDirectionPress,
-                        onDirectionRelease = onDirectionRelease,
-                        onStopClick = onStopClick,
-                        disabled = uiState.controls.estop.isLatched,
-                        modifier = Modifier.weight(1.1f)
-                    )
-
-                    // Landmark + Auxiliary Controls
-                    LandmarkAndAuxControls(
-                        uiState = uiState,
-                        onLandmarkClick = onLandmarkClick,
-                        onLandmarkResetClick = onLandmarkResetClick,
-                        onDrillPress = onDrillPress,
-                        onDrillRelease = onDrillRelease,
-                        onLedToggle = onLedToggle,
-                        modifier = Modifier.weight(0.9f)
-                    )
-                }
             }
         }
     }
@@ -374,10 +376,10 @@ private fun LandscapeConsoleLayout(
             .padding(8.dp)
             .testTag("landscape_console_layout")
     ) {
-        // Left Column: Banner, Alerts, Full-Height Map
+        // Left Column (primary, largest): Status banners, Camera HUD with floating joystick & action buttons, pinned ESTOP
         Column(
             modifier = Modifier
-                .weight(1.2f)
+                .weight(1.55f)
                 .fillMaxHeight()
         ) {
             ConnectionBanner(
@@ -398,26 +400,37 @@ private fun LandscapeConsoleLayout(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            MapCanvas(
-                renderModel = uiState.mapRenderModel,
-                gestureController = gestureController,
-                onResetView = onResetMapView,
+            CameraHudViewport(
+                videoSource = uiState.videoSource,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-            )
-        }
+                    .testTag("camera_feed_panel")
+            ) {
+                VirtualJoystick(
+                    onDirectionPress = onDirectionPress,
+                    onDirectionRelease = onDirectionRelease,
+                    disabled = uiState.controls.estop.isLatched,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 12.dp, bottom = 10.dp)
+                )
+                HudActionCluster(
+                    uiState = uiState,
+                    onLandmarkClick = onLandmarkClick,
+                    onLandmarkResetClick = onLandmarkResetClick,
+                    onDrillPress = onDrillPress,
+                    onDrillRelease = onDrillRelease,
+                    onLedToggle = onLedToggle,
+                    onStopClick = onStopClick,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 10.dp, bottom = 10.dp)
+                )
+            }
 
-        Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-        // Right Column: Big ESTOP at top, Controls, Telemetry, Stats
-        Column(
-            modifier = Modifier
-                .weight(0.9f)
-                .fillMaxHeight()
-                .verticalScroll(scrollState)
-        ) {
-            // ESTOP Button
             EstopButton(
                 isLatched = uiState.controls.estop.isLatched,
                 isNotDelivered = uiState.controls.estop.isNotDelivered,
@@ -425,32 +438,38 @@ private fun LandscapeConsoleLayout(
                 onClearConfirmed = onClearEstopClick,
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        // Right Column (secondary): Smaller Map panel, MPU, Telemetry, Robot Status, Hazards, Stats
+        Column(
+            modifier = Modifier
+                .weight(0.85f)
+                .fillMaxHeight()
+                .verticalScroll(scrollState)
+        ) {
+            Surface(
+                color = DarkSurface,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, DarkBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+            ) {
+                MapCanvas(
+                    renderModel = uiState.mapRenderModel,
+                    gestureController = gestureController,
+                    onResetView = onResetMapView,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                DrivePad(
-                    onDirectionPress = onDirectionPress,
-                    onDirectionRelease = onDirectionRelease,
-                    onStopClick = onStopClick,
-                    disabled = uiState.controls.estop.isLatched,
-                    modifier = Modifier.weight(1.1f)
-                )
-
-                LandmarkAndAuxControls(
-                    uiState = uiState,
-                    onLandmarkClick = onLandmarkClick,
-                    onLandmarkResetClick = onLandmarkResetClick,
-                    onDrillPress = onDrillPress,
-                    onDrillRelease = onDrillRelease,
-                    onLedToggle = onLedToggle,
-                    modifier = Modifier.weight(0.9f)
-                )
-            }
+            MpuTelemetryPanel(model = uiState.mpuTelemetry)
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -459,11 +478,6 @@ private fun LandscapeConsoleLayout(
             Spacer(modifier = Modifier.height(8.dp))
 
             RobotStatusPanel(status = uiState.robotStatus)
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Live Camera Feed (MJPEG)
-            CameraFeedPanel(videoSource = uiState.videoSource)
 
             Spacer(modifier = Modifier.height(8.dp))
 
