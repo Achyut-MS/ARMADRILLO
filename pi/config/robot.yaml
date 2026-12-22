@@ -1,0 +1,86 @@
+# ARMADRILLO robot configuration (Raspberry Pi 4 + Arduino UNO / HW-130).
+# `null` means TBD: not decided or not measured. Do not guess values.
+# Nothing here has run on hardware yet.
+
+# true = whole stack runs on a laptop with no hardware.
+# To bring hardware up one subsystem at a time: set this false, then set that
+# subsystem's `simulate: false`.
+simulate_all: false
+
+gateway:
+  host: 0.0.0.0
+  port: 8080
+  state_rate_hz: 10        # must divide localization.update_rate_hz
+  telemetry_rate_hz: 1     # gas and status telemetry are read at this rate
+
+paths:                     # relative to pi/
+  packet_log: logs/packets.log
+  estop_latch: state/estop.latch
+
+packet_log:
+  max_bytes: 5000000
+  backups: 5
+
+uno:                       # USB serial link to the Arduino UNO
+  port: null               # null = first /dev/serial/by-id, ttyACM or ttyUSB device
+
+motors:                    # HW-130: M1 left front, M2 left rear, M3 right front, M4 right rear
+  simulate: false
+  watchdog_ms: 250
+  drive_speed: 0.4         # 0..1 of full output; the motors only see about 4 V from a 5 V supply
+  turn_speed: 0.4
+  invert_left: false       # set true if the left belts run backwards (or swap the wires)
+  invert_right: false
+
+odometry:                  # no encoders: commanded speed x time + IMU heading
+  full_speed_m_s: 0.25     # UNTUNED: measured speed at output 1.0 on the rig
+  calibrated: false        # set true only after measuring full_speed_m_s on the rig
+  max_tick_delta: 1000
+  sim_max_turn_deg_s: 90.0 # laptop simulation only
+
+localization:
+  update_rate_hz: 10
+  landmarks_file: config/landmarks.json
+
+imu:                       # MPU-6050 on Pi pins 1, 3, 5, 9: SDA GPIO2, SCL GPIO3, AD0 to GND
+  simulate: false
+  i2c_bus: 1
+  address: 0x68
+  invert: false            # set true if turning left decreases heading
+  max_calibration_spread_deg_s: 2.0
+
+gas:                       # MQ-4 on UNO A0, read through the UNO (0..1023 at 5 V)
+  simulate: false
+  hazard_confidence: 1.0   # fixed: threshold alerts only
+  rearm_fraction: 0.8      # must fall below threshold * this to report again
+  sensors:
+    - name: methane
+      hazard_class: methane
+      channel: 0
+      divider_ratio: 1.0   # no divider: the UNO ADC takes 5 V
+      alert_rise_v: 0.3    # UNTUNED starting threshold: volts above the clean-air baseline
+      load_resistor_ohm: null  # TBD: read off the MQ-4 module
+      supply_v: 5.0
+      r0_ohm: null         # TBD: do not claim ppm without calibration
+      curve_a: null
+      curve_b: null
+      threshold_ppm: null
+      preheat_s: 1200      # about 20 minutes
+      already_preheated: false
+
+gas_simulation:            # used only when gas.simulate is on. NOT real calibration.
+  volts: 0.4
+
+light:                     # RGB LED module, always white: GND pin 14, R pin 11, G pin 13, B pin 15
+  simulate: false
+  red: 17
+  green: 27
+  blue: 22
+
+camera:
+  simulate: false          # Camera Module 3 on the CSI port
+  host: 0.0.0.0
+  port: 8081
+  width: 640
+  height: 480
+  fps: 15

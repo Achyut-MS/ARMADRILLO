@@ -1,156 +1,123 @@
-# ARMADRILLO — Connection Table (Pi 4 + ESP32 build)
+# ARMADRILLO — Connection Table (Pi 4 + Arduino UNO / HW-130 build)
 
-Last updated: 2026-12-19. Raspberry Pi 4 with Camera Module 3, joined to an
-ESP32-WROOM-32 by one USB cable. Older builds are in git history.
+Last updated: 2026-12-22. Raspberry Pi 4 does everything except drive the four belt
+motors and read the MQ-4. Those two go to an Arduino UNO with an HW-130 motor shield.
+The ESP32 is removed. Older builds are in git history.
 
-**The wiring to the ESP32 has not been tested on hardware.** GPIO choices avoid the ESP32's
-flash pins (6–11), strapping pins (0, 2, 5, 12, 15) and input-only pins except
-where noted. Module pin names vary by maker: match them to your board's silkscreen.
+**Not yet tested on hardware.**
 
 ## 0. Before wiring
 
-- Everything unplugged: Pi supply, motor supply and USB.
-- Confirm the motor drivers are **DRV8833**. Section 3 applies only to that chip.
-- Never connect the motor supply (+) to any ESP32 pin.
-- ESP32 GPIO pins take 3.3 V at most. The MQ-4 analog output can reach 5 V, so it
-  goes through the divider in section 5.
+- Everything unplugged: Pi supply, motor supply, USB.
+- Remove the **PWR jumper** on the HW-130 so motors run from EXT_PWR only.
+- Never connect motor supply (+) to any Pi pin or to the UNO 5V pin.
+- Pi GPIO is 3.3 V only.
 
 ## 1. Parts
 
 | Part | Role |
 |---|---|
-| Raspberry Pi 4 | Talks to the app over Wi-Fi, streams the camera |
-| Raspberry Pi Camera Module 3 | Plugs into the Pi |
-| ESP32-WROOM-32 dev board | Controller: motors, IMU, gas sensor, light |
-| 2 × DRV8833 | Motor drivers, 2 motors each |
-| MPU-6050 | Tilt and motion |
-| MQ-4 | Methane |
-| RGB LED module | Status light (common ground: pins −, R, G, B) |
+| Raspberry Pi 4 | Wi-Fi link to the app, camera, IMU, white LED, talks to the UNO |
+| Raspberry Pi Camera Module 3 | CSI port on the Pi |
+| Arduino UNO + HW-130 shield | 4 belt motors, MQ-4 reading |
+| MPU-6050 | Tilt and motion (on the Pi) |
+| MQ-4 | Methane (on the UNO) |
+| RGB LED module | Always-white light (on the Pi), common ground: pins −, R, G, B |
+| Drill motor + 1200 mAh battery | Self-powered, always on. **Not part of this wiring** |
 
 ## 2. Diagram
 
 ```
- 5 V 3 A ──> Raspberry Pi 4 ── ribbon ──> Camera Module 3
-                  │
-                  └── USB cable (data + power) ──> ESP32-WROOM
+ 5 V 3 A ──> Pi 4 ── CSI ribbon ──> Camera Module 3
+              │  ├── GPIO2/3 (I2C) ──> MPU-6050
+              │  └── GPIO17/27/22 ───> RGB LED
+              └── USB-A ── USB cable ──> Arduino UNO (data + 5 V logic power)
+                                           │  HW-130 shield on top
+                                           ├── A0 <── MQ-4 AO   (MQ-4 VCC from UNO 5V)
+                                           └── M1..M4 ──> 4 belt motors
 
- WROOM ├── GPIO21/22 (I2C) ───> MPU-6050
-       ├── GPIO4/16/17 ───────> RGB LED
-       ├── 8 GPIO ────────────> DRV8833 #1 and #2 inputs
-       └── GPIO34 <── divider <── MQ-4 AO     (MQ-4 VCC from WROOM VIN)
-
- 5 V 2 A ──jack adapter (+)──> KILL SWITCH ──> VCC/VM of both drivers
-           jack adapter (−)────────┴─────────> GND of both drivers, WROOM GND
- DRV8833 #1 ──> 2 left motors        DRV8833 #2 ──> 2 right motors
+ 5 V 2 A ─ jack adapter (+) ─────────────> HW-130 EXT_PWR  M+
+           jack adapter (−) ───────────────> HW-130 EXT_PWR  GND
 ```
 
-## 3. Power and the Pi to ESP32 link
+## 3. Power and the Pi-to-UNO link
 
 | From | To | Notes |
 |---|---|---|
-| Pi 4 USB-A port | WROOM USB port | A data cable, not charge-only. No GPIO wires to the Pi |
-| 5 V 3 A supply | Pi 4 USB-C port | A power bank must be able to deliver 3 A |
-| Adapter (+) | Kill switch in | Switch must open the circuit when pressed (NC contact) |
-| Kill switch out | VCC (or VM) on both drivers | |
-| Adapter (−) | GND on both drivers | |
-| Adapter (−) | WROOM GND | Common ground, required |
+| 5 V 3 A supply | Pi 4 USB-C | A power bank must deliver 3 A |
+| Pi 4 USB-A port | UNO USB-B port | Data cable, not charge-only. Powers the UNO and carries commands |
+| Adapter (+) | HW-130 EXT_PWR **M+** | |
+| Adapter (−) | HW-130 EXT_PWR **GND** | |
 
-- The motors run from their **own supply**, never from the Pi or the WROOM.
-- The kill switch cuts motor power only. The Pi and ESP32 stay on.
-- There is no fuse. Keep tracks off the ground and the kill switch in reach.
-  Keep the motor power wires short and firmly seated.
+- Motors run from their **own supply**, never from the Pi or the UNO.
+- Ground is common through the USB cable and the shield. No separate Pi-to-UNO ground wire.
+- **No kill switch and no fuse.** Stopping is by software ESTOP or unplugging the adapter. Keep tracks off the ground and motor power wires short.
+- The HW-130's L293D drivers drop about 1 V, so motors see roughly 4 V from a 5 V supply.
+  The 2 A supply is for light tests only.
 
-## 4. Motor drivers (DRV8833 module)
+## 4. Drive motors (HW-130 terminals)
 
-| WROOM | Driver pin | Motor |
-|---|---|---|
-| GPIO25 | #1 IN1 | Left front |
-| GPIO26 | #1 IN2 | Left front |
-| GPIO27 | #1 IN3 | Left rear |
-| GPIO33 | #1 IN4 | Left rear |
-| GPIO32 | #2 IN1 | Right front |
-| GPIO23 | #2 IN2 | Right front |
-| GPIO19 | #2 IN3 | Right rear |
-| GPIO18 | #2 IN4 | Right rear |
-| 3V3 | EEP (nSLEEP) on both | Low or floating = driver asleep |
-
-| Driver outputs | Motor |
+| Motor | HW-130 terminal |
 |---|---|
-| #1 OUT1, OUT2 | Left front |
-| #1 OUT3, OUT4 | Left rear |
-| #2 OUT1, OUT2 | Right front |
-| #2 OUT3, OUT4 | Right rear |
+| Left front | M1 |
+| Left rear | M2 |
+| Right front | M3 |
+| Right rear | M4 |
 
-ULT (fault) is not connected. A motor that runs backwards: swap its two wires.
-The DRV8833 chip has internal pull-downs on its inputs, so the motors stay off
-while the ESP32 boots. Speed is PWM on the IN pins (the ESP32 LEDC peripheral
-can drive any of these pins).
+A motor that runs backwards: swap its two wires. The shield uses UNO pins D3–D8, D11, D12
+(shift register and PWM). Do not use them for anything else. The servo headers are unused.
 
-## 5. MPU-6050
+## 5. MQ-4 gas sensor (on the UNO)
 
-| MPU-6050 | WROOM |
+| MQ-4 | UNO |
 |---|---|
-| VCC | 3V3 |
+| VCC | 5V |
 | GND | GND |
-| SDA | GPIO21 |
-| SCL | GPIO22 |
+| AO | A0 |
+| DO | not connected |
+
+- UNO analog inputs are 5 V tolerant, so no divider is needed.
+- The heater draws about 150 mA and the sensor needs a few minutes to warm up.
+
+## 6. MPU-6050 (on the Pi)
+
+| MPU-6050 | Pi 4 header |
+|---|---|
+| VCC | pin 1 (3V3) |
+| GND | pin 9 (GND) |
+| SDA | pin 3 (GPIO2) |
+| SCL | pin 5 (GPIO3) |
 | AD0 | GND (address 0x68) |
 | XDA, XCL, INT | not connected |
 
-Mount it flat and away from the motors.
+Mount it flat and away from the motors. Check with `i2cdetect -y 1`.
 
-## 6. MQ-4 gas sensor
+## 7. RGB LED module (on the Pi)
 
-| From | To |
+| LED | Pi 4 header |
 |---|---|
-| MQ-4 VCC | WROOM VIN (5 V) |
-| MQ-4 GND | GND |
-| MQ-4 AO | first 10K, one end |
-| first 10K, other end | WROOM GPIO34 |
-| WROOM GPIO34 | second 10K, one end |
-| second 10K, other end | GND |
-| MQ-4 DO | not connected |
-
-- The heater draws about 150 mA at 5 V and the sensor needs a few minutes to warm up.
-- Powered over USB, VIN is usually a little under 5 V. Measure it.
-- GPIO34 is input-only and on ADC1, which keeps working while Wi-Fi is on. Do not
-  move this to an ADC2 pin.
-- The divider halves the voltage (`divider_ratio: 0.5`), so AO tops out near 2.5 V.
-
-## 7. RGB LED module
-
-| LED | WROOM |
-|---|---|
-| − | GND |
-| R | GPIO4 |
-| G | GPIO16 |
-| B | GPIO17 |
+| − | pin 14 (GND) |
+| R | pin 11 (GPIO17) |
+| G | pin 13 (GPIO27) |
+| B | pin 15 (GPIO22) |
 
 Put 220 ohm in series with R, G and B unless the board has its own resistors.
-Assumes a common-ground module (labelled −). Colours: green ready, blue driving,
-white when the app's LED button is on, red ESTOP or gas alert, yellow while the
-robot starts up (keep it still).
+Assumes a common-ground module (labelled −). The firmware sets it to white and leaves it there; it is the only light on the robot.
 
 ## 8. Camera Module 3
 
-With the Pi off, lift the latch on the Pi 4's **CAMERA** port (between HDMI and the
-audio jack), insert the ribbon with the blue side facing the Ethernet and USB
-ports, and press the latch down. Nothing from the camera goes to the ESP32.
+With the Pi off, lift the latch on the Pi 4's **CAMERA** port (between HDMI and the audio
+jack), insert the ribbon with the blue side facing the Ethernet and USB ports, and press
+the latch down.
 
 ## 9. Not connected
 
-Drill motor (rating and driver not settled; the firmware treats it as simulated),
-encoders, MQ-136, debris driver and fuse. The phone links to the Pi over Wi-Fi.
-
-The WROOM board's own BOOT button (GPIO0) is also used: hold it for 3 s while the
-robot runs to clear a latched ESTOP. Do not hold it while resetting the board.
+Drill (own battery, always on), encoders (dropped), MQ-136 (dropped), DRV8833 drivers (removed), ESP32 (removed), kill switch (none).
+The phone links to the Pi over Wi-Fi.
 
 ## 10. Checks before power
 
-1. With a multimeter, if available: no short between adapter (+) and (−), or
-   between 5 V and GND on the WROOM.
-2. Kill switch: continuity when released, open when pressed.
-3. Divider: GPIO34 reaches GND through 10K, and AO through the other 10K.
-4. No wire from the motor supply (+) or MQ-4 AO to a WROOM pin without the divider.
-   RGB R, G and B each go through a resistor.
-5. Grounds joined: adapter (−), drivers, WROOM (the USB cable joins the Pi).
+1. No short between adapter (+) and (−), or between UNO 5V and GND.
+2. HW-130 PWR jumper removed.
+3. Motor supply (+) goes only to EXT_PWR M+.
+4. RGB R, G and B each go through a resistor.

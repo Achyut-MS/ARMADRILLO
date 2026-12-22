@@ -22,7 +22,7 @@ A standalone Python 3 mock server for end-to-end testing of Person 2's Android m
 python tools/fake_robot/fake_robot_server.py
 
 # Replay Golden Session at 1x speed on port 8080:
-python tools/fake_robot/fake_robot_server.py --session Mapping/golden_sessions/straight_line.json --speed 1.0
+python tools/fake_robot/fake_robot_server.py --session pi/tests/golden_sessions/straight_line.json --speed 1.0
 
 # Replay with simulated stall:
 python tools/fake_robot/fake_robot_server.py --session synthetic --stall

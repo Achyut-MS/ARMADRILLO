@@ -1,9 +1,0 @@
-__pycache__/
-*.pyc
-.venv/
-logs/
-state/
-.pytest_cache/
-
-# ESP32 firmware Wi-Fi credentials
-firmware/*/secrets.h

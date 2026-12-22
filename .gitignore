@@ -7,9 +7,9 @@ gradle-8.10/
 __pycache__/
 *.pyc
 .pytest_cache/
-robot/logs/*
-robot/state/*
-robot/.venv/
+pi/logs/*
+pi/state/*
+pi/.venv/
 .idea/
 .vscode/
 .DS_Store

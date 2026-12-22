@@ -1,0 +1,20 @@
+[Unit]
+Description=ARMADRILLO robot gateway (motors, localization, sensors)
+After=network.target armadrillo-flash.service
+Wants=armadrillo-flash.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=@USER@
+SupplementaryGroups=gpio i2c dialout
+WorkingDirectory=@REPO@/pi
+Environment=PYTHONUNBUFFERED=1
+# lgpio writes notification files into its working directory.
+Environment=LG_WD=/tmp
+ExecStart=@REPO@/pi/.venv/bin/python -m armadrillo
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

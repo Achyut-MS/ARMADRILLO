@@ -1,0 +1,6 @@
+# Runtime (laptop and Pi). Versions checked on PyPI.
+PyYAML==6.0.4
+Pillow==13.0.0
+gpiozero==2.0.1.post3
+smbus2==0.6.1
+

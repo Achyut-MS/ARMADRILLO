@@ -1,0 +1,17 @@
+[Unit]
+Description=ARMADRILLO flash the UNO sketch if it changed
+Before=armadrillo-gateway.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=@USER@
+SupplementaryGroups=dialout
+WorkingDirectory=@REPO@
+ExecStart=@REPO@/deploy/flash_uno.sh --if-changed
+TimeoutStartSec=180
+# A flashing problem must not stop the robot from starting.
+SuccessExitStatus=0 1
+
+[Install]
+WantedBy=multi-user.target

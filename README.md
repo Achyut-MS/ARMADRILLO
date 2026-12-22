@@ -1,41 +1,84 @@
-# Confined-Space Sewer/Pipe Inspection Crawler
+# ARMADRILLO (Pi 4 + Arduino UNO)
 
-## Use case
+A small tracked crawler for sewers and pipes. It drives, measures methane, estimates its
+position and streams the map, camera and sensor data to an Android app over its own Wi-Fi.
 
-Manual scavenging — humans entering sewers by hand — is illegal in India but still happens and still kills people. It's a stated government elimination priority. A crawler that can navigate uneven, debris-filled pipe interiors gives a genuine, defensible reason to keep a human operator out of the pipe.
+The **Raspberry Pi 4 decides everything**. The **Arduino UNO** with an HW-130 shield only
+runs the four belt motors and reads the MQ-4, and stops the motors by itself if the Pi goes
+quiet for 250 ms.
 
-This is the justification the mechanical design has to keep earning at every step — not "tracks/legs are cool," but "this is why a wheeled robot alone wouldn't work here."
+```
+phone app ──Wi-Fi (Pi hotspot 10.42.0.1)──> Pi 4 ──USB serial──> UNO + HW-130 ──> 4 belt motors
+   TCP 8080: commands, state, telemetry        │  I2C: MPU-6050                    └── MQ-4 on A0
+   HTTP 8081: MJPEG camera stream              │  CSI: Camera Module 3
+                                               └─ GPIO: RGB LED, always white
+```
 
-## Project constraints
-
-- College minor project — not a hackathon, not an SIH submission.
-- Team of 4.
-- Course requirement: must include IoT (data collection) and computer graphics, with threshold-based hazard alerts and live operator telemetry.
-
-## System at a glance
-
-| Subsystem | Approach |
+| Folder | What |
 |---|---|
-| Chassis | Tracked vehicle — handles wet debris and uneven pipe interiors without gait-control complexity |
-| Debris head | Auger/clearing-style nose proposal, manually operator-switched from the phone console (ESTOP-interlocked; not fitted on as-built chassis) |
-| Camera + controller | Live MJPEG video and JSON TCP control over the Raspberry Pi 5 Wi-Fi hotspot (decided Nov 2026; no tether for now) |
-| Gas sensing | MQ-4 (methane via PCF8591) + synthetic test-mode H2S; threshold alerts only |
-| Mapping | 2D top-down map on mobile operator application (dead reckoning) — *supersedes older 3D tube concept per Mapping Split Revision 2* |
+| `pi/` | Pi software: gateway, camera, IMU, position, UNO link, tests |
+| `uno/` | UNO sketch and its PC tests |
+| `deploy/` | Install, boot services, hotspot, UNO flashing from the Pi |
+| `android/` | The operator app |
+| `docs/hardware/` | `CONNECTIONS.md` (wiring), `HARDWARE_PLAN.md` (decisions, open items) |
+| `model/` | 3D chassis files |
+| `tools/fake_robot/` | A fake robot for testing the app without hardware |
 
-> [!IMPORTANT]
-> **Revision Note (2026-09-21)**: Per team decision in `Mapping Split.docx` (Revision 2), the 3D tube visualization in older docs has been superseded by a 2D top-down map rendered in a dedicated mobile operator application. See [`docs/superpowers/specs/2026-09-21-person2-mobile-app-design.md`](docs/superpowers/specs/2026-09-21-person2-mobile-app-design.md) for the active operator application design.
+## Safety: read first
 
-## Docs index
+- **There is no kill switch.** The software ESTOP is not a safety-rated stop. To cut power,
+  unplug the motor adapter. Keep the tracks off the ground for the first runs.
+- Motors stop 250 ms after the last drive command, when the app disconnects, and when the
+  UNO stops hearing from the Pi.
+- **Anyone on the hotspot can drive the robot.** There is no login: use a strong Wi-Fi password.
+- ESTOP latches and survives restarts. Clear it only on the robot: `deploy/clear_estop.sh`.
+  The app's "Clear latch" does not clear it.
+- Gas readings are uncalibrated and must never decide that a space is safe.
 
-- [`HANDOVER.md`](HANDOVER.md) — current project status, bring-up checklist, and open items
-- [`robot/README.md`](robot/README.md) — Raspberry Pi 5 gateway, simulator, camera, and wiring notes
-- [`01-architecture.md`](01-architecture.md) — locked system design: chassis, debris head, camera + controller, gas sensors
-- [`02-pillars.md`](02-pillars.md) — IoT / Telemetry Analysis / CG breakdown and how each pillar earns its weight
-- [`03-mapping-cg.md`](03-mapping-cg.md) — 3D tube path map (superseded by 2D mobile map), dead reckoning, drift mitigation
-- [`04-gas-sensor-demo-plan.md`](04-gas-sensor-demo-plan.md) — safety-driven demo strategy for methane + H2S
-- [`05-rejected-concepts.md`](05-rejected-concepts.md) — hexapod / exoskeleton / legged crawler, and why each was dropped
-- [`06-open-items.md`](06-open-items.md) — hardware BOM, roles/timeline, and test rig notes
+## One-time setup (on the Pi, with internet)
 
-## Status
+Wire it as in `docs/hardware/CONNECTIONS.md`, with the UNO plugged into a Pi USB port. Then:
 
-Software simulation and Android console integration are implemented; see [`HANDOVER.md`](HANDOVER.md) for current bring-up status and [`06-open-items.md`](06-open-items.md) for remaining hardware/team items. (Wireless Wi-Fi hotspot on Raspberry Pi 5 is chosen over a tether; gas alerts use calibrated voltage thresholds and manual control is used throughout.)
+```bash
+git clone <repo url> ~/Armadrillo_UNO && cd ~/Armadrillo_UNO && git checkout uno
+ARMADRILLO_PSK='choose-a-password' deploy/install.sh
+```
+
+This installs the packages, installs `arduino-cli`, flashes the UNO, sets up the hotspot
+and enables the services. Nothing is uploaded from another computer.
+
+After that, plug the Pi in, wait about a minute, join the `ARMADRILLO` Wi-Fi on the phone and
+open the app (defaults: host `10.42.0.1`, port `8080`, video `http://10.42.0.1:8081/stream`).
+At boot the Pi re-flashes the UNO only if the sketch changed. Update later with `deploy/update.sh`.
+
+## Things to know
+
+- **Nothing here has run on hardware.** The Pi code and the UNO logic are tested on a PC;
+  the UNO sketch compiles for `arduino:avr:uno`.
+- **Position = commanded speed x time + gyro heading.** There are no encoders.
+  `odometry.full_speed_m_s` in `pi/config/robot.yaml` is UNTUNED: measure it on the rig.
+  Heading drifts; landmarks (the app's landmark button) correct position.
+- Keep the robot still while starting: the MPU-6050 calibrates its gyro at start-up.
+- MQ-4: after a 20 minute preheat, the first 10 readings are the clean-air baseline, so start in
+  clean air. A rise of `alert_rise_v` (0.3 V, UNTUNED) raises a methane hazard.
+- The LED is the only light. Check on the rig that the camera image is usable.
+- The drill has its own battery and is not controlled. The app still shows drill and LED buttons;
+  the Pi ignores them until the app is updated.
+- Serial protocol (Pi to UNO): `M <left> <right>` (-255..255) and `S`; UNO to Pi: `READY`,
+  `G <0..1023>`. See `pi/armadrillo/unolink.py`.
+
+## Tests (on a PC, no hardware)
+
+```bash
+cd pi && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
+.venv/bin/python -m pytest
+uno/tests/run_tests.sh
+cd uno && arduino-cli compile --fqbn arduino:avr:uno armadrillo_uno
+```
+
+## Run on a laptop (everything simulated)
+
+```bash
+cd pi && .venv/bin/python -c "import yaml;c=yaml.safe_load(open('config/robot.yaml'));c['simulate_all']=True;yaml.safe_dump(c,open('/tmp/sim.yaml','w'))"
+.venv/bin/python -m armadrillo --config /tmp/sim.yaml --with-camera
+```
